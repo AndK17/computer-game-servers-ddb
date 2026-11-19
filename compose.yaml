@@ -1,0 +1,83 @@
+# Базовые узлы БД. Репликация и консолидация пока не настроены.
+x-postgres: &postgres
+  image: postgres:17
+  restart: unless-stopped
+  command: ["postgres", "-c", "config_file=/etc/postgresql/postgresql.conf"]
+  environment: &postgres-environment
+    POSTGRES_DB: game_platform
+    POSTGRES_USER: ${POSTGRES_USER:-game_platform}
+    POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-dev_password}
+  healthcheck:
+    test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+    interval: 5s
+    timeout: 5s
+    retries: 10
+    start_period: 10s
+  networks:
+    - database
+
+services:
+  postgres-central:
+    <<: *postgres
+    environment:
+      <<: *postgres-environment
+      NODE_ROLE: central
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - central-data:/var/lib/postgresql/data
+      - ./postgres/postgresql.conf:/etc/postgresql/postgresql.conf:ro
+      - ./scripts/init-db.sh:/docker-entrypoint-initdb.d/01-init.sh:ro
+      - ./sql:/sql:ro
+
+  postgres-eu:
+    <<: *postgres
+    environment:
+      <<: *postgres-environment
+      NODE_ROLE: regional
+      REGION_ID: "1"
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - eu-data:/var/lib/postgresql/data
+      - ./postgres/postgresql.conf:/etc/postgresql/postgresql.conf:ro
+      - ./scripts/init-db.sh:/docker-entrypoint-initdb.d/01-init.sh:ro
+      - ./sql:/sql:ro
+
+  postgres-as:
+    <<: *postgres
+    environment:
+      <<: *postgres-environment
+      NODE_ROLE: regional
+      REGION_ID: "2"
+    ports:
+      - "127.0.0.1:5434:5432"
+    volumes:
+      - as-data:/var/lib/postgresql/data
+      - ./postgres/postgresql.conf:/etc/postgresql/postgresql.conf:ro
+      - ./scripts/init-db.sh:/docker-entrypoint-initdb.d/01-init.sh:ro
+      - ./sql:/sql:ro
+
+  postgres-us:
+    <<: *postgres
+    environment:
+      <<: *postgres-environment
+      NODE_ROLE: regional
+      REGION_ID: "3"
+    ports:
+      - "127.0.0.1:5435:5432"
+    volumes:
+      - us-data:/var/lib/postgresql/data
+      - ./postgres/postgresql.conf:/etc/postgresql/postgresql.conf:ro
+      - ./scripts/init-db.sh:/docker-entrypoint-initdb.d/01-init.sh:ro
+      - ./sql:/sql:ro
+
+networks:
+  database:
+    driver: bridge
+
+volumes:
+  central-data:
+  eu-data:
+  as-data:
+  us-data:
