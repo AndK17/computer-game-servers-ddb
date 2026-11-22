@@ -1,6 +1,7 @@
 # Четыре узла PostgreSQL. Репликация настраивается отдельным скриптом.
 x-postgres: &postgres
-  image: postgres:17
+  build: ./postgres
+  image: game-platform-postgres:17-cron
   restart: unless-stopped
   command: ["postgres", "-c", "config_file=/etc/postgresql/postgresql.conf"]
   environment: &postgres-environment
