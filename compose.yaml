@@ -1,4 +1,4 @@
-# Базовые узлы БД. Репликация и консолидация пока не настроены.
+# Четыре узла PostgreSQL. Репликация настраивается отдельным скриптом.
 x-postgres: &postgres
   image: postgres:17
   restart: unless-stopped
@@ -8,7 +8,7 @@ x-postgres: &postgres
     POSTGRES_USER: ${POSTGRES_USER:-game_platform}
     POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-dev_password}
   healthcheck:
-    test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+    test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
     interval: 5s
     timeout: 5s
     retries: 10
