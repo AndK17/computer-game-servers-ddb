@@ -12,7 +12,7 @@
 (
   set -e
   [ -f .env ] || cp .env.example .env
-  for key in REPL_PASSWORD DICT_PASSWORD CONSOLIDATION_PASSWORD UNBAN_PASSWORD; do
+  for key in REPL_PASSWORD DICT_PASSWORD CONSOLIDATION_PASSWORD UNBAN_PASSWORD SHARD_PASSWORD; do
     if ! grep -q "^${key}=" .env; then
       printf '\n' >> .env
       grep "^${key}=" .env.example >> .env
@@ -24,6 +24,7 @@
   bash scripts/setup-dictionaries.sh
   bash scripts/setup-consolidation.sh
   bash scripts/setup-unban.sh
+  bash scripts/setup-shards.sh
   docker compose ps
 )
 ```
@@ -32,6 +33,26 @@
 `BANS`, обновление справочников и часовая консолидация по расписанию. При первом
 запуске не добавляйте игроков и блокировки до создания подписок. Если команда
 завершится ошибкой, блок остановится, не переходя к следующему шагу.
+
+## Чтение региональных фрагментов
+
+`scripts/setup-shards.sh` создаёт на каждом узле представления `global.matches`
+и `global.player_match_stats`. Запись по-прежнему выполняется в локальные
+таблицы `public`. В своём регионе представление читает их напрямую, а из других
+регионов получает строки через `postgres_fdw`. ЦО не хранит копии матчей.
+Выполните под пользователем настройки в `psql` любого узла:
+
+```sql
+SELECT * FROM global.player_match_stats WHERE player_id = 3;
+EXPLAIN (COSTS OFF) SELECT * FROM global.player_match_stats WHERE region_id = 1;
+SELECT jsonb_pretty(public.player_history(3));
+```
+
+Первый запрос требует доступности всех трёх регионов. Второй показывает план
+только для EU. Функция истории опрашивает регионы отдельно: поле `matches`
+содержит доступные участия с данными матчей, а `unavailable_regions` перечисляет
+ID регионов, не ответивших на запрос. Пустой список означает полную историю.
+Это слой чтения, а не автоматическое перераспределение данных между узлами.
 
 ## Локальные PostgreSQL
 
