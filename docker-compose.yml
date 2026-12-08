@@ -1,0 +1,7 @@
+include:
+  - path:
+      - ./compose.db.yaml
+      - ./compose.app.yaml
+    env_file:
+      - ./.env
+      - ./src/client/.env

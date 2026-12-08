@@ -1,0 +1,137 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  color: #17233c;
+  background: #f3f5f9;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+.app-layout {
+  min-height: 100vh;
+}
+.brand {
+  padding: 28px 20px;
+  color: white;
+  font-size: 23px;
+  font-weight: 700;
+  letter-spacing: 1px;
+}
+.brand span {
+  display: block;
+  margin-top: 8px;
+  font-size: 11px;
+  font-weight: 400;
+  letter-spacing: 0;
+  color: #b6c4df;
+}
+.app-header {
+  background: white;
+  height: auto;
+  min-height: 72px;
+  line-height: normal;
+  padding: 16px 28px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.app-content {
+  padding: 24px 28px;
+  min-width: 0;
+}
+.app-content > .ant-alert {
+  margin-bottom: 20px;
+}
+.table-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: start;
+  gap: 12px;
+  margin: 16px 0;
+}
+.page-source {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+.card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 16px;
+  margin: 20px 0;
+}
+.session-page {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 28px;
+  background: linear-gradient(130deg, #e9eef8, #f8fafc);
+}
+.session-card {
+  max-width: 620px;
+  width: 100%;
+}
+.session-card .ant-form {
+  margin-top: 24px;
+}
+.narrow-form {
+  max-width: 540px;
+  margin: 24px 0;
+}
+.ant-form-item .ant-input-number {
+  width: 100%;
+}
+.ant-alert {
+  margin-bottom: 12px;
+}
+.ant-table-cell {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 700px) {
+  .app-content {
+    padding: 16px;
+  }
+  .app-header {
+    padding: 12px 16px;
+    flex-wrap: wrap;
+  }
+  .session-page {
+    padding: 12px;
+  }
+  h1.ant-typography {
+    font-size: 28px;
+  }
+}
+@media print {
+  .no-print,
+  .ant-layout-sider,
+  .ant-layout-header,
+  .ant-layout-footer,
+  .ant-btn,
+  .ant-pagination {
+    display: none !important;
+  }
+  body,
+  .ant-layout,
+  .ant-layout-content {
+    background: white !important;
+  }
+  .app-content {
+    padding: 0;
+  }
+  .ant-table {
+    font-size: 10px;
+  }
+  .ant-card {
+    break-inside: avoid;
+  }
+  .card-grid {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .ant-table-content {
+    overflow: visible !important;
+  }
+}
