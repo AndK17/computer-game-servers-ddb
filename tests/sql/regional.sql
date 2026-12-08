@@ -1,3 +1,7 @@
+-- Сценарий начинается с пустой очереди исполнителей. ROLLBACK в конце
+-- восстановит и модераторов стенда, и назначения затронутых жалоб.
+UPDATE workers SET status_id = 2 WHERE status_id = 1;
+
 INSERT INTO servers (id, status_id, name, host, port)
 VALUES (:server_id_start, 1, '__schema_test', '__schema_test', 27015);
 INSERT INTO matches (id, status_id, server_id)
