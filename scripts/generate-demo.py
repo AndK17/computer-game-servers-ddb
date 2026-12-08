@@ -22,6 +22,7 @@ REGIONS = {
     )),
 }
 PLAYER_COUNT = 120
+LOBBY_SIZE = 60
 PLAYER_OFFSET = 9_000_000
 BIG_OFFSET = 900_000_000_000_000
 
@@ -83,42 +84,26 @@ $$;""")
 
 
 def battle(roster, skill, rng):
-    """Run squad fights with elimination and occasional respawns of fallen allies."""
-    kills, deaths, assists = Counter(), Counter(), Counter()
-    squads = [roster[start:start + 3] for start in range(0, len(roster), 3)]
-    alive = {index: squad.copy() for index, squad in enumerate(squads)}
+    """Run one-on-one encounters until a single player survives."""
+    kills = Counter()
+    alive = list(roster)
     places = {}
-    respawns_left = rng.randint(0, 1)
     while len(alive) > 1:
-        left, right = rng.sample(sorted(alive), 2)
-        attack = sum(skill[player] for player in alive[left])
-        defend = sum(skill[player] for player in alive[right])
-        winner, loser = (left, right) if rng.random() < attack / (attack + defend) else (right, left)
-        killer = rng.choices(alive[winner], weights=[skill[p] for p in alive[winner]])[0]
-        victim = rng.choice(alive[loser])
+        left, right = rng.sample(alive, 2)
+        if rng.random() < skill[left] / (skill[left] + skill[right]):
+            killer, victim = left, right
+        else:
+            killer, victim = right, left
         kills[killer] += 1
-        deaths[victim] += 1
-        for ally in alive[winner]:
-            if ally != killer and rng.random() < 0.45:
-                assists[ally] += 1
-        alive[loser].remove(victim)
-        if not alive[loser]:
-            places[loser] = len(alive)
-            del alive[loser]
-        if respawns_left and rng.random() < 0.18:
-            fallen = [player for player in squads[winner] if player not in alive[winner]]
-            if fallen:
-                alive[winner].append(rng.choice(fallen))
-                respawns_left -= 1
-    places[next(iter(alive))] = 1
+        places[victim] = len(alive)
+        alive.remove(victim)
+    places[alive[0]] = 1
 
     results = {}
-    for index, squad in enumerate(squads):
-        place = places[index]
-        for player in squad:
-            score = (21 - place) * 12 + kills[player] * 100 + assists[player] * 45
-            results[player] = (1 if place == 1 else 2, kills[player], deaths[player],
-                               assists[player], score)
+    for player in roster:
+        place = places[player]
+        score = (len(roster) - place) * 12 + kills[player] * 100
+        results[player] = (1 if place == 1 else 2, kills[player], int(place != 1), 0, score)
     return results
 
 
@@ -129,18 +114,18 @@ def matches(region, player_ids, anchor, rng):
     local = timezone(timedelta(hours=offset))
     first = datetime.combine(anchor.date(), datetime.min.time(), local) + timedelta(hours=19)
     skill = {player: math.exp(rng.gauss(0, 0.65)) for player in player_ids}
-    match_rows, stat_rows, squads_by_match = [], [], []
+    match_rows, stat_rows, rosters_by_match = [], [], []
     rng.shuffle(player_ids)
     regulars = player_ids[:40]
     occasional = player_ids[40:]
     for session in range(6):
         if session < 2:
             rng.shuffle(player_ids)
-            rosters = [player_ids[:60], player_ids[60:]]
+            rosters = [player_ids[:LOBBY_SIZE], player_ids[LOBBY_SIZE:]]
         else:
             rosters = [rng.sample(regulars, rng.randint(26, 34)) for _ in range(2)]
             for roster in rosters:
-                roster.extend(rng.sample(occasional, 60 - len(roster)))
+                roster.extend(rng.sample(occasional, LOBBY_SIZE - len(roster)))
                 rng.shuffle(roster)
         for lobby in range(2):
             index = session * 2 + lobby
@@ -153,55 +138,55 @@ def matches(region, player_ids, anchor, rng):
             match_rows.append((match_id, 3, server_id, region_id, start, end))
             roster = rosters[lobby]
             results = battle(roster, skill, rng)
-            squads_by_match.append(roster)
+            rosters_by_match.append(roster)
             stat_rows.extend((big + len(stat_rows) + 1, match_id, player, region_id,
                               *results[player]) for player in roster)
-    return match_rows, stat_rows, squads_by_match
+    return match_rows, stat_rows, rosters_by_match
 
 
 REPORT_SCENARIOS = (
     (1, 1, "The spectator replay showed quick aim snaps between the ridge and the roof."),
     (2, 3, "From below the ramp I could see their shots passing through a closed door."),
-    (3, 1, "They tracked me behind the truck. The replay may show a scan or a teammate ping."),
-    (1, 2, "Two squads shared a building for several circles without fighting."),
-    (3, 2, "They ran past another squad and both teams came after ours."),
+    (3, 1, "The replay shows them tracking a player behind the truck. Check whether a scan revealed the player."),
+    (1, 2, "Two solo players shared a building across two ring closures and took turns watching the door."),
+    (3, 2, "They dropped a shield for another player near the ridge and walked away without fighting."),
     (2, 1, "I marked the clip where they swapped targets during the final fight."),
-    (3, 3, "Their character clipped into the supply bin while we were fighting beside it."),
+    (3, 3, "Their character clipped into the supply bin during a fight beside it."),
     (1, 3, "They kept getting into the space under the stairs from the same corner."),
-    (4, 1, "In the last ring they fired at players they had not seen, then snapped to our squad."),
+    (4, 1, "In the last ring they tracked a player through the ridge and snapped to another target behind the roof."),
     (5, 1, "Another angle from the final ring shows the same abrupt target switches."),
 )
 
 
 REGIONAL_COMMENTS = {
     "as": (
-        "They followed my drop from the bridge to cover without line of sight.",
+        "The replay shows them tracking a player from the bridge to cover without line of sight.",
         "The cable car doors were closed, but their bullets still came through.",
-        "They found both of us behind the crates. Check whether their squad had a scan.",
-        "Two teams held opposite ends of the bridge and rotated together.",
-        "The two teams at the waterfall only fired at squads entering the area.",
-        "I saved the clip where they took out our runner and flicked to the tower.",
+        "They found a player behind the crates. Check whether the player had made noise climbing over them.",
+        "Two solo players held opposite ends of the bridge and signaled before moving through the same gate.",
+        "They traded ammo with another player at the waterfall and both ignored each other while shooting at a third.",
+        "I saved the clip where they eliminated a player on the road and flicked to the tower.",
         "They disappeared into the rocks by the uphill zipline during the fight.",
         "They reached the outside of the tram roof by repeatedly climbing the same rail.",
-        "The replay shows them tracking two squads through the walls in the tunnel.",
-        "From the stairs I saw the same player turn and hit our last teammate through smoke.",
+        "The replay shows them tracking two opponents through different walls in the tunnel.",
+        "The stairwell camera shows the same player turn and hit an opponent through smoke.",
     ),
     "us": (
         "Watch the replay from the water tower. They kept hitting headshots through the smoke.",
         "They fired from inside the cargo pod while the lid was still shut.",
-        "They knew where I would peek near the trailer, though a teammate might have seen me.",
-        "Two squads held the choke by the gas station and split the loot after our fight.",
-        "A squad let the team on the roof revive without firing. Then both rushed us.",
+        "They pre-aimed the corner of the trailer. The replay audio may pick up the opponent's footsteps.",
+        "Two solo players waited by the gas station and split the loot from an ambush.",
+        "They let a player on the roof heal, then both advanced on the same opponent.",
         "I clipped the fight at the checkpoint where their aim jumps from window to window.",
-        "They stood under the catwalk where our shots could not reach them.",
-        "They got under the loading dock and returned there after we pushed them out.",
-        "They tracked us through the concrete corner and hit every shot when we came out.",
-        "My replay from the overpass shows the same player firing before I cleared the wall.",
+        "They stood under the catwalk where the other player's shots could not reach them.",
+        "They repeatedly slipped beneath the loading dock through the same opening.",
+        "The replay shows them tracking a player through the concrete corner and hitting every shot as the player stepped out.",
+        "The view from the overpass shows the same player firing before their opponent cleared the wall.",
     ),
 }
 
 
-def reports(region, match_rows, stat_rows, squads_by_match, rng):
+def reports(region, match_rows, stat_rows, rosters_by_match, rng):
     rows, decisions = [], {2: [], 3: [], 4: []}
     used = set()
     for index, (status, reason, comment) in enumerate(REPORT_SCENARIOS):
@@ -209,13 +194,12 @@ def reports(region, match_rows, stat_rows, squads_by_match, rng):
             comment = REGIONAL_COMMENTS[region][index]
         match_index = index if index < 8 else 11
         match_id, _, _, region_id, _, end = match_rows[match_index]
-        roster = squads_by_match[match_index]
+        roster = rosters_by_match[match_index]
         if index != 9:
             candidates = [s for s in stat_rows if s[1] == match_id and s[2] not in used]
             target = max(candidates, key=lambda s: s[5])[2] if reason == 1 else rng.choice(candidates)[2]
             used.add(target)
-            squad_index = roster.index(target) // 3
-            witnesses = [p for i, p in enumerate(roster) if i // 3 != squad_index]
+            witnesses = [player for player in roster if player != target]
             rng.shuffle(witnesses)
         report_id = match_rows[0][0] + index
         rows.append((report_id, match_id, region_id, witnesses.pop(), target, reason,
@@ -235,8 +219,8 @@ def regional_sql(region, player_rows, anchor, rng):
                for i, (model, version) in enumerate(
                    (("Replay Review", "2.4.1"), ("Replay Review", "2.4.1"),
                     ("Replay Review", "2.3.8")), 1)]
-    match_rows, stat_rows, squads = matches(region, [row[0] for row in player_rows], anchor, rng)
-    report_rows, decisions = reports(region, match_rows, stat_rows, squads, rng)
+    match_rows, stat_rows, rosters = matches(region, [row[0] for row in player_rows], anchor, rng)
+    report_rows, decisions = reports(region, match_rows, stat_rows, rosters, rng)
     fixture("servers", "id region_id status_id name host port", servers)
     worker_fields = "id region_id status_id host port model_name model_version"
     fixture("workers", worker_fields, workers, apply=False)

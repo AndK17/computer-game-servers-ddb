@@ -18,7 +18,7 @@ CREATE TEMP VIEW demo_matches AS
 SELECT m.* FROM matches m JOIN demo_servers s ON s.id = m.server_id;
 
 CREATE TEMP VIEW demo_stats AS
-SELECT s.*, m.started_at, m.finished_at, score - kills * 100 - assists * 45 AS placement_score
+SELECT s.*, m.started_at, m.finished_at, score - kills * 100 AS placement_score
 FROM player_match_stats s JOIN demo_matches m ON m.id = s.match_id;
 
 CREATE TEMP VIEW demo_reports AS
@@ -51,22 +51,22 @@ BEGIN
        OR started_at >= finished_at OR finished_at > clock_timestamp() LIMIT 1;
     IF FOUND THEN RAISE EXCEPTION 'Неверный статус или время матча %', bad_id; END IF;
 
-    -- В матче 60 игроков, в победившей команде трое. Респауны позволяют
-    -- игроку умереть повторно. На убийство в тройке приходится до двух ассистов.
+    -- В одиночном матче победитель выживает, остальные выбывают по одному разу.
     SELECT m.id INTO bad_id FROM demo_matches m LEFT JOIN demo_stats s ON s.match_id = m.id
     GROUP BY m.id HAVING count(DISTINCT s.player_id) <> 60
-       OR count(*) FILTER (WHERE result_id = 1) <> 3
-       OR count(*) FILTER (WHERE result_id = 2 AND deaths >= 1) <> 57
-       OR sum(kills) NOT BETWEEN 57 AND 62 OR sum(kills) <> sum(deaths) OR sum(assists) > 2 * sum(kills)
-       OR min(least(kills, deaths, assists, score)) < 0 LIMIT 1;
+       OR count(*) FILTER (WHERE result_id = 1 AND deaths = 0 AND kills >= 1) <> 1
+       OR count(*) FILTER (WHERE result_id = 2 AND deaths = 1) <> 59
+       OR sum(kills) <> 59 OR bool_or(assists <> 0)
+    LIMIT 1;
     IF FOUND THEN RAISE EXCEPTION 'Неверный состав лобби или боевая статистика матча %', bad_id; END IF;
 
-    -- Генератор начисляет 12 * (21 - место) очков каждому игроку тройки.
-    -- По этим очкам проверяем все 20 троек, поскольку отдельного поля команды нет.
+    -- Место определяется по очкам за выживание: 12 * (60 - место).
     SELECT match_id INTO bad_id FROM demo_stats GROUP BY match_id, placement_score
-    HAVING count(*) <> 3 OR placement_score NOT BETWEEN 12 AND 240 OR placement_score % 12 <> 0
-       OR bool_or((result_id = 1) <> (placement_score = 240)) LIMIT 1;
-    IF FOUND THEN RAISE EXCEPTION 'Неверное место или размер команды в матче %', bad_id; END IF;
+    HAVING count(*) <> 1 OR placement_score NOT BETWEEN 0 AND 708 OR placement_score % 12 <> 0
+       OR bool_or((result_id = 1) <> (placement_score = 708))
+       OR bool_or(placement_score = 0 AND kills <> 0)
+    LIMIT 1;
+    IF FOUND THEN RAISE EXCEPTION 'Неверное место или статистика выбывания в матче %', bad_id; END IF;
 
     SELECT s.player_id INTO bad_id
     FROM demo_stats s LEFT JOIN demo_players p ON p.id = s.player_id AND p.region_id = s.region_id
@@ -101,7 +101,7 @@ BEGIN
        OR trim(r.comment) = ''
        OR (r.status_id IN (1, 2) AND w.status_id IS DISTINCT FROM 1)
        OR (r.status_id IN (3, 4) AND w.id IS NULL)
-       OR reporter.id IS NULL OR accused.id IS NULL OR reporter.placement_score = accused.placement_score
+       OR reporter.id IS NULL OR accused.id IS NULL
     LIMIT 1;
     IF FOUND THEN RAISE EXCEPTION 'Неверные участники, назначение, статус или время жалобы %', bad_id; END IF;
 
