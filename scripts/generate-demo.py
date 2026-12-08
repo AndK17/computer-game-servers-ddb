@@ -83,9 +83,10 @@ END
 $$;""")
 
 
-def battle(roster, skill, rng):
-    """Run one-on-one encounters until a single player survives."""
+def battle(roster, skill, rng, assist_rng):
+    """Resolve each elimination while its killer, victim and helpers are still alive."""
     kills = Counter()
+    assists = Counter()
     alive = list(roster)
     places = {}
     while len(alive) > 1:
@@ -94,6 +95,10 @@ def battle(roster, skill, rng):
             killer, victim = left, right
         else:
             killer, victim = right, left
+        # A third player sometimes wounds the victim before the finishing shot.
+        if len(alive) > 2 and assist_rng.random() < 0.30:
+            helper = assist_rng.choice([p for p in alive if p != killer and p != victim])
+            assists[helper] += 1
         kills[killer] += 1
         places[victim] = len(alive)
         alive.remove(victim)
@@ -103,7 +108,7 @@ def battle(roster, skill, rng):
     for player in roster:
         place = places[player]
         score = (len(roster) - place) * 12 + kills[player] * 100
-        results[player] = (1 if place == 1 else 2, kills[player], int(place != 1), 0, score)
+        results[player] = (1 if place == 1 else 2, kills[player], int(place != 1), assists[player], score)
     return results
 
 
@@ -137,7 +142,8 @@ def matches(region, player_ids, anchor, rng):
             server_id = small + (session + lobby) % 3 + 1
             match_rows.append((match_id, 3, server_id, region_id, start, end))
             roster = rosters[lobby]
-            results = battle(roster, skill, rng)
+            # Keep the existing solo results reproducible when simulating assists.
+            results = battle(roster, skill, rng, random.Random(match_id))
             rosters_by_match.append(roster)
             stat_rows.extend((big + len(stat_rows) + 1, match_id, player, region_id,
                               *results[player]) for player in roster)
@@ -238,7 +244,14 @@ END
 $$;""")
     insert_fixture("workers", ", ".join(worker_fields.split()))
     fixture("matches", "id status_id server_id region_id started_at finished_at", match_rows)
-    fixture("player_match_stats", "id match_id player_id region_id result_id kills deaths assists score", stat_rows)
+    stats_fields = "id match_id player_id region_id result_id kills deaths assists score"
+    fixture("player_match_stats", stats_fields, stat_rows, apply=False)
+    # Upgrade prior solo fixtures. The subsequent equality check rolls back the
+    # transaction if any other statistic or participant differs.
+    print("""UPDATE public.player_match_stats s SET assists = d.assists
+FROM demo_player_match_stats d
+WHERE s.id = d.id AND s.assists = 0 AND d.assists > 0;""")
+    insert_fixture("player_match_stats", ", ".join(stats_fields.split()))
     report_fields = "id match_id region_id reporter_id reported_player_id reason_id created_at comment"
     fixture("reports", report_fields, report_rows, apply=False)
     fields = ", ".join(report_fields.split())

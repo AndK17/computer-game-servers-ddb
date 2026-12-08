@@ -56,7 +56,7 @@ BEGIN
     GROUP BY m.id HAVING count(DISTINCT s.player_id) <> 60
        OR count(*) FILTER (WHERE result_id = 1 AND deaths = 0 AND kills >= 1) <> 1
        OR count(*) FILTER (WHERE result_id = 2 AND deaths = 1) <> 59
-       OR sum(kills) <> 59 OR bool_or(assists <> 0)
+       OR sum(kills) <> 59 OR sum(assists) NOT BETWEEN 1 AND 58
     LIMIT 1;
     IF FOUND THEN RAISE EXCEPTION 'Неверный состав лобби или боевая статистика матча %', bad_id; END IF;
 
@@ -64,7 +64,7 @@ BEGIN
     SELECT match_id INTO bad_id FROM demo_stats GROUP BY match_id, placement_score
     HAVING count(*) <> 1 OR placement_score NOT BETWEEN 0 AND 708 OR placement_score % 12 <> 0
        OR bool_or((result_id = 1) <> (placement_score = 708))
-       OR bool_or(placement_score = 0 AND kills <> 0)
+       OR bool_or(kills + assists > placement_score / 12)
     LIMIT 1;
     IF FOUND THEN RAISE EXCEPTION 'Неверное место или статистика выбывания в матче %', bad_id; END IF;
 
