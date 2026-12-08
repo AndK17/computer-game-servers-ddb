@@ -10,7 +10,7 @@ for node in central eu as us; do
   esac
   echo "Checking postgres-$node"
   cat tests/sql/common.sql "tests/sql/$role.sql" |
-    docker compose exec -T "postgres-$node" sh -c '
+    docker compose -f compose.db.yaml exec -T "postgres-$node" sh -c '
       exec psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" \
         -v region_id="$1" -v server_id_start="$2" -v big_id_start="$3"
     ' sh "$region_id" "$((region_id * 10000000 + 1))" "$((region_id * 1000000000000000 + 1))"
