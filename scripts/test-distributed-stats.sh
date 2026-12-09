@@ -50,6 +50,36 @@ for table in matches player_match_stats; do
 done
 
 sql central <<'SQL'
+\echo 'Проверка баланса убийств и смертей, результатов победителей'
+DO $$
+BEGIN
+    IF EXISTS (
+        SELECT 1 FROM global.player_match_stats
+        HAVING sum(kills) > sum(deaths)
+    ) THEN
+        RAISE EXCEPTION 'Total kills exceed total deaths';
+    END IF;
+    IF EXISTS (
+        SELECT 1 FROM global.player_match_stats
+        GROUP BY region_id, match_id
+        HAVING sum(kills) > sum(deaths)
+    ) THEN
+        RAISE EXCEPTION 'Match kills exceed match deaths';
+    END IF;
+    IF EXISTS (
+        SELECT 1 FROM global.player_match_stats
+        WHERE result_id = 1 AND deaths <> 0
+    ) THEN
+        RAISE EXCEPTION 'A winner has deaths in their match';
+    END IF;
+END
+$$;
+SELECT sum(kills) AS kills, sum(deaths) AS deaths,
+       sum(kills) <= sum(deaths) AS kills_within_deaths,
+       count(*) FILTER (WHERE result_id = 1) AS winners,
+       count(*) FILTER (WHERE result_id = 1 AND deaths <> 0) AS winners_with_deaths
+FROM global.player_match_stats;
+
 \echo 'Сводка по стенду'
 SELECT (SELECT count(*) FROM public.players) AS players,
        (SELECT count(*) FROM global.matches) AS matches,
