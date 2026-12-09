@@ -10134,7 +10134,7 @@
           "Отчёты"
         ],
         "summary": "Central",
-        "description": "ЦО: central_admin и analyst. Регион: также regional_admin своего региона. Все части отчёта читаются из одного локального снимка.",
+        "description": "ЦО: central_admin и analyst. Модерация читается из локального снимка ЦО, число матчей — из global.matches по всем регионам. Для числа матчей нужны три доступных региона.",
         "operationId": "central_api_v1_analytics_get",
         "parameters": [
           {
@@ -10549,6 +10549,10 @@
           "bans": {
             "type": "integer",
             "title": "Bans"
+          },
+          "matches": {
+            "type": "integer",
+            "title": "Matches"
           }
         },
         "type": "object",
@@ -10558,7 +10562,8 @@
           "active_workers",
           "reports",
           "open_reports",
-          "bans"
+          "bans",
+          "matches"
         ],
         "title": "CentralCounts"
       },

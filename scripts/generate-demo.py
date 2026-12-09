@@ -23,6 +23,7 @@ REGIONS = {
 }
 PLAYER_COUNT = 120
 LOBBY_SIZE = 60
+MATCH_COUNT = 100
 PLAYER_OFFSET = 9_000_000
 BIG_OFFSET = 900_000_000_000_000
 
@@ -123,7 +124,10 @@ def matches(region, player_ids, anchor, rng):
     rng.shuffle(player_ids)
     regulars = player_ids[:40]
     occasional = player_ids[40:]
-    for session in range(6):
+    for session in range(MATCH_COUNT // 2):
+        if session == 6:
+            # Keep the original twelve matches and the RNG used by reports intact.
+            rng = random.Random(7200 + region_id)
         if session < 2:
             rng.shuffle(player_ids)
             rosters = [player_ids[:LOBBY_SIZE], player_ids[LOBBY_SIZE:]]
@@ -135,6 +139,12 @@ def matches(region, player_ids, anchor, rng):
         for lobby in range(2):
             index = session * 2 + lobby
             start = first + timedelta(days=session, minutes=rng.randrange(8))
+            if session >= 6:
+                # Extra pairs occupy 00:00..15:59 over the same six days;
+                # the original evening matches still start at 19:00.
+                day, slot = divmod(session - 6, 8)
+                start = first + timedelta(days=day, hours=slot * 2 - 19,
+                                          minutes=start.minute)
             if session >= 2 and lobby == 1:
                 start += timedelta(minutes=rng.randint(33, 75))
             end = start + timedelta(minutes=rng.randint(17, 25), seconds=rng.randrange(60))

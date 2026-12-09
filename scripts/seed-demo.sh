@@ -26,7 +26,7 @@ wait_for_replication() {
       ready=$(sql "$region" -Atc "$query")
       [[ "$ready" == t ]] || retry+=("$region")
     done
-    pending=("${retry[@]}")
+    pending=(${retry[@]+"${retry[@]}"})
     if (( ${#pending[@]} == 0 )); then
       return
     fi
@@ -62,6 +62,14 @@ configured=$(sql central -Atc "
   )")
 if [[ "$configured" != t ]]; then
   echo 'Missing consolidation configuration; run scripts/setup-consolidation.sh first.' >&2
+  exit 1
+fi
+
+configured=$(sql central -Atc "
+  SELECT to_regclass('global.matches') IS NOT NULL
+     AND to_regclass('global.player_match_stats') IS NOT NULL")
+if [[ "$configured" != t ]]; then
+  echo 'Missing global match views; run scripts/setup-shards.sh first.' >&2
   exit 1
 fi
 

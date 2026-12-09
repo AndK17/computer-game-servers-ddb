@@ -29,9 +29,24 @@ SELECT * FROM source_us.reports;
 CREATE TEMP VIEW demo_source_reports AS
 SELECT r.* FROM source_reports r JOIN demo_players p ON p.id = r.reporter_id;
 
+CREATE TEMP VIEW demo_matches AS
+SELECT m.* FROM global.matches m JOIN regions r ON r.id = m.region_id
+WHERE m.server_id BETWEEN r.id * 10000000 + 9000001 AND r.id * 10000000 + 9000003;
+
+CREATE TEMP VIEW demo_stats AS
+SELECT s.* FROM global.player_match_stats s
+JOIN demo_matches m ON (m.id, m.region_id) = (s.match_id, s.region_id);
+
 DO $$
 DECLARE bad_id bigint;
 BEGIN
+    IF (SELECT count(*) FROM demo_matches) <> 300
+       OR EXISTS (SELECT FROM regions r LEFT JOIN demo_matches m ON m.region_id = r.id
+                  GROUP BY r.id HAVING count(m.id) <> 100)
+       OR (SELECT count(*) FROM demo_stats) <> 18000 THEN
+        RAISE EXCEPTION 'В ЦО ожидалось 300 демонстрационных матчей (по 100 на регион) и 18000 участий';
+    END IF;
+
     IF EXISTS (SELECT FROM regions r LEFT JOIN demo_players p ON p.region_id = r.id
                GROUP BY r.id HAVING count(p.id) <> 120)
        OR EXISTS (SELECT FROM regions r LEFT JOIN demo_workers w ON w.region_id = r.id
@@ -74,6 +89,8 @@ $$;
 
 SELECT r.code,
        (SELECT count(*) FROM demo_players p WHERE p.region_id = r.id) AS players,
+       (SELECT count(*) FROM demo_matches m WHERE m.region_id = r.id) AS matches,
+       (SELECT count(*) FROM demo_stats s WHERE s.region_id = r.id) AS participations,
        (SELECT count(*) FROM demo_workers w WHERE w.region_id = r.id) AS workers,
        (SELECT count(*) FROM demo_reports d WHERE d.region_id = r.id) AS reports,
        (SELECT count(*) FROM bans b JOIN demo_players p ON p.id = b.player_id WHERE p.region_id = r.id) AS bans

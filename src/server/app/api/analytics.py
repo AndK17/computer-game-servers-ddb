@@ -12,7 +12,7 @@ router = APIRouter(tags=["Отчёты"])
 @router.get(
     "/analytics",
     response_model=Item[CentralAnalytics],
-    description="ЦО: central_admin и analyst. Регион: также regional_admin своего региона. Все части отчёта читаются из одного локального снимка.",
+    description="ЦО: central_admin и analyst. Модерация читается из локального снимка ЦО, число матчей — из global.matches по всем регионам. Для числа матчей нужны три доступных региона.",
 )
 def central(ctx: Ctx) -> dict:
     require(ctx, "central_admin", "analyst")

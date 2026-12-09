@@ -41,9 +41,9 @@ BEGIN
         RAISE EXCEPTION 'Ожидалось по 120 реплицированных игроков из каждого региона и 120 участников местных матчей';
     END IF;
 
-    IF (SELECT count(*) FROM demo_matches) <> 12
+    IF (SELECT count(*) FROM demo_matches) <> 100
        OR (SELECT count(DISTINCT server_id) FROM demo_matches) <> 3 THEN
-        RAISE EXCEPTION 'Ожидалось 12 демонстрационных матчей на трёх серверах';
+        RAISE EXCEPTION 'Ожидалось 100 демонстрационных матчей на трёх серверах';
     END IF;
 
     SELECT id INTO bad_id FROM demo_matches

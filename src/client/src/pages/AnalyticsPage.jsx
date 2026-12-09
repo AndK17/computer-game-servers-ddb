@@ -82,6 +82,12 @@ export default function AnalyticsPage() {
             {formatDate(data.received_at)}
           </p>
           <p>Это время получения отчёта, а не последней консолидации.</p>
+          {node === "central" && (
+            <p>
+              Число матчей включает все три региона и обновляется при чтении
+              отчёта.
+            </p>
+          )}
           <div className="card-grid">
             {Object.entries(data.counts).map(([key, value]) => (
               <Card key={key}>

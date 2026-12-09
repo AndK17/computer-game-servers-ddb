@@ -342,10 +342,11 @@ class CentralCounts(BaseModel):
     reports: int
     open_reports: int
     bans: int
+    matches: int
 
 
 class RegionalCounts(CentralCounts):
-    matches: int
+    pass
 
 
 class CentralAnalytics(BaseModel):

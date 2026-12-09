@@ -27,10 +27,12 @@ def report(conn: Connection, node: str) -> dict:
         "by_status": statuses,
         "by_reason": reasons,
     }
+    counts["matches"] = conn.execute(
+        "SELECT count(*) AS n FROM global.matches"
+        if node == "central"
+        else "SELECT count(*) AS n FROM matches"
+    ).fetchone()["n"]
     if node != "central":
-        counts["matches"] = conn.execute(
-            "SELECT count(*) AS n FROM matches"
-        ).fetchone()["n"]
         data["top_players"] = conn.execute(
             """SELECT p.id, p.nickname, sum(s.score)::bigint AS score
             FROM players p JOIN player_match_stats s ON s.player_id = p.id
