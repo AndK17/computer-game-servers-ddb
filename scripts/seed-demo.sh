@@ -12,9 +12,9 @@ sql() {
 }
 
 regions=(eu as us)
-player_ids='id BETWEEN 19000001 AND 19000120
-         OR id BETWEEN 29000001 AND 29000120
-         OR id BETWEEN 39000001 AND 39000120'
+player_ids='id BETWEEN 19000001 AND 19003340
+         OR id BETWEEN 29000001 AND 29003330
+         OR id BETWEEN 39000001 AND 39003330'
 
 wait_for_replication() {
   local description=$1 query=$2 region ready
@@ -39,7 +39,9 @@ wait_for_replication() {
 }
 
 # Check the existing topology before creating any demo data.
+region_id=0
 for region in "${regions[@]}"; do
+  region_id=$((region_id + 1))
   configured=$(sql "$region" -Atc "
     SELECT EXISTS (
       SELECT FROM pg_subscription
@@ -49,6 +51,16 @@ for region in "${regions[@]}"; do
     )")
   if [[ "$configured" != t ]]; then
     echo "Missing or disabled subscription central_to_$region; run scripts/setup-replication.sh first." >&2
+    exit 1
+  fi
+  legacy=$(sql "$region" -Atc "
+    SELECT EXISTS (
+      SELECT FROM public.player_match_stats
+      WHERE match_id = $((region_id * 1000000000000000 + 900000000000001))
+      HAVING count(*) > 0 AND max(player_id) <= $((region_id * 10000000 + 9000120))
+    )")
+  if [[ "$legacy" == t ]]; then
+    echo "Previous demo dataset detected on postgres-$region. Use a separate Compose project with fresh volumes." >&2
     exit 1
   fi
 done
@@ -69,12 +81,12 @@ anchor=$(sql central -Atc "
   SELECT COALESCE(
     (SELECT created_at AT TIME ZONE 'UTC' + interval '730 days'
      FROM public.players WHERE id = 19000001),
-    date_trunc('day', now() AT TIME ZONE 'UTC') - interval '7 days'
+    date_trunc('day', now() AT TIME ZONE 'UTC') - interval '8 days'
   )::text || '+00:00'")
 echo 'Loading players on postgres-central'
 python3 scripts/generate-demo.py central --anchor "$anchor" | sql central -q -f -
 wait_for_replication 'demo players' "
-  SELECT count(*) = 360 FROM public.players
+  SELECT count(*) = 10000 FROM public.players
   WHERE ($player_ids) AND email LIKE '%@%.arena.example'"
 
 for region in "${regions[@]}"; do
@@ -83,7 +95,9 @@ for region in "${regions[@]}"; do
 done
 
 region_id=0
+report_counts=(278 278 277)
 for region in "${regions[@]}"; do
+  report_count=${report_counts[region_id]}
   region_id=$((region_id + 1))
   echo "Consolidating postgres-$region"
   sql central -q -f - <<SQL
@@ -99,7 +113,7 @@ BEGIN
     IF EXISTS (
         SELECT FROM public.reports c JOIN source_$region.reports s USING (id)
         WHERE s.id BETWEEN $((region_id * 1000000000000000 + 900000000000001))
-                       AND $((region_id * 1000000000000000 + 900000000000010))
+                       AND $((region_id * 1000000000000000 + 900000000000000 + report_count))
           AND (c.region_id, c.reporter_id, c.reported_player_id, c.created_at)
               IS DISTINCT FROM (s.region_id, s.reporter_id, s.reported_player_id, s.created_at)
     ) THEN
@@ -113,7 +127,7 @@ SQL
 done
 
 wait_for_replication 'demo bans' "
-  SELECT count(*) = 3 FROM public.bans
+  SELECT count(*) = 81 FROM public.bans
   WHERE ${player_ids//id/player_id}"
 
 for region in "${regions[@]}"; do

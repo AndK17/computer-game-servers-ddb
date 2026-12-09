@@ -21,7 +21,11 @@ REGIONS = {
         "Trail Ridge Rush Scout Burn Spark Finch Peak Yard",
     )),
 }
-PLAYER_COUNT = 120
+MATCH_COUNTS = {"eu": 334, "as": 333, "us": 333}
+REPORT_COUNTS = {"eu": 278, "as": 278, "us": 277}
+SERVER_COUNT = 12
+WORKER_COUNT = 9
+WAVES_PER_DAY = 4
 LOBBY_SIZE = 60
 PLAYER_OFFSET = 9_000_000
 BIG_OFFSET = 900_000_000_000_000
@@ -31,9 +35,11 @@ def players(region, anchor, rng):
     region_id, _, _, words = REGIONS[region]
     roots, tails = (part.split() for part in words)
     names = [f"{root}{tail}" for root in roots for tail in tails]
-    names.extend(f"{root}fps" for root in roots)
-    rng.shuffle(names)
-    for position, name in enumerate(names, 1):
+    player_count = MATCH_COUNTS[region] * 10
+    nicknames = [f"{names[index % len(names)]}{index // len(names) + 1:02d}"
+                 for index in range(player_count)]
+    rng.shuffle(nicknames)
+    for position, name in enumerate(nicknames, 1):
         age = timedelta(days=rng.randint(10, 720), minutes=rng.randrange(1440))
         # The seeder reconstructs the original anchor from this registration.
         joined = anchor - (timedelta(days=730) if region == "eu" and position == 1 else age)
@@ -119,35 +125,47 @@ def matches(region, player_ids, anchor, rng):
     local = timezone(timedelta(hours=offset))
     first = datetime.combine(anchor.date(), datetime.min.time(), local) + timedelta(hours=19)
     skill = {player: math.exp(rng.gauss(0, 0.65)) for player in player_ids}
-    match_rows, stat_rows, rosters_by_match = [], [], []
-    rng.shuffle(player_ids)
-    regulars = player_ids[:40]
-    occasional = player_ids[40:]
-    for session in range(6):
-        if session < 2:
-            rng.shuffle(player_ids)
-            rosters = [player_ids[:LOBBY_SIZE], player_ids[LOBBY_SIZE:]]
+    match_rows, stat_rows = [], []
+    regulars = player_ids[:len(player_ids) // 3]
+    occasional = player_ids[len(regulars):]
+    remaining = list(player_ids[1:])
+    rng.shuffle(remaining)
+    # Keep the sample player used in the report queries in the first match.
+    remaining.append(player_ids[0])
+    for wave, first_index in enumerate(range(0, MATCH_COUNTS[region], SERVER_COUNT)):
+        lobby_count = min(SERVER_COUNT, MATCH_COUNTS[region] - first_index)
+        wave_capacity = lobby_count * LOBBY_SIZE
+        covering_players = bool(remaining)
+        if covering_players:
+            roster_pool = [remaining.pop() for _ in range(min(wave_capacity, len(remaining)))]
+            if len(roster_pool) < wave_capacity:
+                scheduled = set(roster_pool)
+                available = [player for player in player_ids if player not in scheduled]
+                roster_pool.extend(rng.sample(available, wave_capacity - len(roster_pool)))
         else:
-            rosters = [rng.sample(regulars, rng.randint(26, 34)) for _ in range(2)]
-            for roster in rosters:
-                roster.extend(rng.sample(occasional, LOBBY_SIZE - len(roster)))
-                rng.shuffle(roster)
-        for lobby in range(2):
-            index = session * 2 + lobby
-            start = first + timedelta(days=session, minutes=rng.randrange(8))
-            if session >= 2 and lobby == 1:
-                start += timedelta(minutes=rng.randint(33, 75))
+            regular_counts = [rng.randint(26, 34) for _ in range(lobby_count)]
+            regular_pool = rng.sample(regulars, sum(regular_counts))
+            occasional_pool = rng.sample(occasional, wave_capacity - len(regular_pool))
+
+        for lobby in range(lobby_count):
+            index = first_index + lobby
+            start = first + timedelta(days=wave // WAVES_PER_DAY,
+                                      minutes=35 * (wave % WAVES_PER_DAY) + rng.randrange(8))
             end = start + timedelta(minutes=rng.randint(17, 25), seconds=rng.randrange(60))
             match_id = big + index + 1
-            server_id = small + (session + lobby) % 3 + 1
+            server_id = small + lobby + 1
             match_rows.append((match_id, 3, server_id, region_id, start, end))
-            roster = rosters[lobby]
-            # Keep the existing solo results reproducible when simulating assists.
+            if covering_players:
+                roster = roster_pool[lobby * LOBBY_SIZE:(lobby + 1) * LOBBY_SIZE]
+            else:
+                regular_count = regular_counts[lobby]
+                roster = [regular_pool.pop() for _ in range(regular_count)]
+                roster.extend(occasional_pool.pop() for _ in range(LOBBY_SIZE - regular_count))
+                rng.shuffle(roster)
             results = battle(roster, skill, rng, random.Random(match_id))
-            rosters_by_match.append(roster)
             stat_rows.extend((big + len(stat_rows) + 1, match_id, player, region_id,
                               *results[player]) for player in roster)
-    return match_rows, stat_rows, rosters_by_match
+    return match_rows, stat_rows
 
 
 REPORT_SCENARIOS = (
@@ -192,22 +210,30 @@ REGIONAL_COMMENTS = {
 }
 
 
-def reports(region, match_rows, stat_rows, rosters_by_match, rng):
+def reports(region, match_rows, stat_rows, first_player, rng):
     rows, decisions = [], {2: [], 3: [], 4: []}
     used = set()
-    for index, (status, reason, comment) in enumerate(REPORT_SCENARIOS):
+    for report_index in range(REPORT_COUNTS[region]):
+        batch, index = divmod(report_index, len(REPORT_SCENARIOS))
+        status, reason, comment = REPORT_SCENARIOS[index]
         if region in REGIONAL_COMMENTS:
             comment = REGIONAL_COMMENTS[region][index]
-        match_index = index if index < 8 else 11
+        match_index = batch * 12 + (index if index < 8 else 11)
         match_id, _, _, region_id, _, end = match_rows[match_index]
-        roster = rosters_by_match[match_index]
+        lobby = stat_rows[match_index * LOBBY_SIZE:(match_index + 1) * LOBBY_SIZE]
+        # The last report in each full batch shares the banned target and has a different witness.
         if index != 9:
-            candidates = [s for s in stat_rows if s[1] == match_id and s[2] not in used]
-            target = max(candidates, key=lambda s: s[5])[2] if reason == 1 else rng.choice(candidates)[2]
+            candidates = [s for s in lobby if s[2] not in used]
+            if report_index == 0:
+                target = first_player
+            elif reason == 1:
+                target = max(candidates, key=lambda s: s[5])[2]
+            else:
+                target = rng.choice(candidates)[2]
             used.add(target)
-            witnesses = [player for player in roster if player != target]
+            witnesses = [s[2] for s in lobby if s[2] != target]
             rng.shuffle(witnesses)
-        report_id = match_rows[0][0] + index
+        report_id = match_rows[0][0] + report_index
         rows.append((report_id, match_id, region_id, witnesses.pop(), target, reason,
                      end + timedelta(minutes=index + 1), comment))
         if status in decisions:
@@ -218,15 +244,14 @@ def reports(region, match_rows, stat_rows, rosters_by_match, rng):
 def regional_sql(region, player_rows, anchor, rng):
     region_id, _, cities, _ = REGIONS[region]
     first = region_id * 10_000_000 + PLAYER_OFFSET
-    servers = [(first + i, region_id, 1, f"{city} Arena {i:02d}",
-                f"br-{i:02d}.{region}.arena.example", 37015) for i, city in enumerate(cities, 1)]
-    workers = [(first + i, region_id, 2 if i == 3 else 1,
-                f"mod-{i:02d}.{region}.arena.example", 8443, model, version)
-               for i, (model, version) in enumerate(
-                   (("Replay Review", "2.4.1"), ("Replay Review", "2.4.1"),
-                    ("Replay Review", "2.3.8")), 1)]
-    match_rows, stat_rows, rosters = matches(region, [row[0] for row in player_rows], anchor, rng)
-    report_rows, decisions = reports(region, match_rows, stat_rows, rosters, rng)
+    servers = [(first + i, region_id, 1, f"{cities[(i - 1) % len(cities)]} Arena {i:02d}",
+                f"br-{i:02d}.{region}.arena.example", 37015) for i in range(1, SERVER_COUNT + 1)]
+    workers = [(first + i, region_id, 2 if i == WORKER_COUNT else 1,
+                f"mod-{i:02d}.{region}.arena.example", 8443, "Replay Review",
+                "2.3.8" if i == WORKER_COUNT else "2.4.1")
+               for i in range(1, WORKER_COUNT + 1)]
+    match_rows, stat_rows = matches(region, [row[0] for row in player_rows], anchor, rng)
+    report_rows, decisions = reports(region, match_rows, stat_rows, player_rows[0][0], rng)
     fixture("servers", "id region_id status_id name host port", servers)
     worker_fields = "id region_id status_id host port model_name model_version"
     fixture("workers", worker_fields, workers, apply=False)
@@ -245,13 +270,7 @@ $$;""")
     insert_fixture("workers", ", ".join(worker_fields.split()))
     fixture("matches", "id status_id server_id region_id started_at finished_at", match_rows)
     stats_fields = "id match_id player_id region_id result_id kills deaths assists score"
-    fixture("player_match_stats", stats_fields, stat_rows, apply=False)
-    # Upgrade prior solo fixtures. The subsequent equality check rolls back the
-    # transaction if any other statistic or participant differs.
-    print("""UPDATE public.player_match_stats s SET assists = d.assists
-FROM demo_player_match_stats d
-WHERE s.id = d.id AND s.assists = 0 AND d.assists > 0;""")
-    insert_fixture("player_match_stats", ", ".join(stats_fields.split()))
+    fixture("player_match_stats", stats_fields, stat_rows)
     report_fields = "id match_id region_id reporter_id reported_player_id reason_id created_at comment"
     fixture("reports", report_fields, report_rows, apply=False)
     fields = ", ".join(report_fields.split())
@@ -286,11 +305,21 @@ def main():
     anchor = anchor.astimezone(timezone.utc)
     seeded = {region: random.Random(7100 + values[0]) for region, values in REGIONS.items()}
     player_rows = {region: list(players(region, anchor, rng)) for region, rng in seeded.items()}
-    assert all(len(rows) == PLAYER_COUNT for rows in player_rows.values())
     print("\\set ON_ERROR_STOP on")
     print("BEGIN;")
     print("SELECT pg_advisory_xact_lock(7244, 0);")
     if node == "central":
+        print(r"""DO $$
+BEGIN
+    IF EXISTS (
+        SELECT FROM public.players
+        WHERE id IN (19000001, 29000001, 39000001)
+          AND email ~ '@(eu|as|us)\.arena\.example$' AND nickname !~ '[0-9]$'
+    ) THEN
+        RAISE EXCEPTION 'Previous demo dataset detected. Use a separate Compose project with fresh volumes.';
+    END IF;
+END
+$$;""")
         fixture("players", "id nickname email created_at",
                 [row for rows in player_rows.values() for row in rows])
     else:

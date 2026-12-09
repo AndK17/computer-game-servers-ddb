@@ -10,7 +10,7 @@ SELECT r.* FROM reports r JOIN demo_players p ON p.id = r.reporter_id;
 
 CREATE TEMP VIEW demo_workers AS
 SELECT w.* FROM workers w JOIN regions r ON r.id = w.region_id
-WHERE w.host ~ ('^mod-0[1-3]\.' || lower(r.code) || '\.arena\.example$');
+WHERE w.host ~ ('^mod-0[1-9]\.' || lower(r.code) || '\.arena\.example$');
 
 CREATE TEMP VIEW source_workers AS
 SELECT * FROM source_eu.workers UNION ALL
@@ -19,7 +19,7 @@ SELECT * FROM source_us.workers;
 
 CREATE TEMP VIEW demo_source_workers AS
 SELECT w.* FROM source_workers w JOIN regions r ON r.id = w.region_id
-WHERE w.host ~ ('^mod-0[1-3]\.' || lower(r.code) || '\.arena\.example$');
+WHERE w.host ~ ('^mod-0[1-9]\.' || lower(r.code) || '\.arena\.example$');
 
 CREATE TEMP VIEW source_reports AS
 SELECT * FROM source_eu.reports UNION ALL
@@ -33,12 +33,12 @@ DO $$
 DECLARE bad_id bigint;
 BEGIN
     IF EXISTS (SELECT FROM regions r LEFT JOIN demo_players p ON p.region_id = r.id
-               GROUP BY r.id HAVING count(p.id) <> 120)
+               GROUP BY r.id HAVING count(p.id) <> CASE r.id WHEN 1 THEN 3340 ELSE 3330 END)
        OR EXISTS (SELECT FROM regions r LEFT JOIN demo_workers w ON w.region_id = r.id
-                  GROUP BY r.id HAVING count(w.id) <> 3)
+                  GROUP BY r.id HAVING count(w.id) <> 9)
        OR EXISTS (SELECT FROM regions r LEFT JOIN demo_reports d ON d.region_id = r.id
-                  GROUP BY r.id HAVING count(d.id) <> 10) THEN
-        RAISE EXCEPTION 'В ЦО ожидалось по 120 игроков, три модератора и десять жалоб на каждый регион';
+                  GROUP BY r.id HAVING count(d.id) <> CASE r.id WHEN 3 THEN 277 ELSE 278 END) THEN
+        RAISE EXCEPTION 'В ЦО ожидалось 10000 игроков, 27 модераторов и 833 жалобы с заданным распределением по регионам';
     END IF;
 
     SELECT coalesce(c.id, s.id) INTO bad_id
@@ -59,7 +59,7 @@ BEGIN
     IF FOUND THEN RAISE EXCEPTION 'Копия жалобы % отличается от исходной записи', bad_id; END IF;
 
     IF EXISTS (SELECT FROM regions r LEFT JOIN demo_players p ON p.region_id = r.id
-               LEFT JOIN bans b ON b.player_id = p.id GROUP BY r.id HAVING count(b.player_id) <> 1)
+               LEFT JOIN bans b ON b.player_id = p.id GROUP BY r.id HAVING count(b.player_id) <> 27)
        OR EXISTS (SELECT FROM bans b JOIN demo_players p ON p.id = b.player_id
                   LEFT JOIN demo_reports r ON r.id = b.report_id
                   LEFT JOIN report_reasons reason ON reason.id = r.reason_id

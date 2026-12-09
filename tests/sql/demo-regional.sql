@@ -4,7 +4,7 @@ BEGIN ISOLATION LEVEL REPEATABLE READ;
 CREATE TEMP VIEW demo_servers AS
 SELECT s.*
 FROM servers s JOIN regions r ON r.id = s.region_id
-WHERE s.host ~ ('^br-0[1-3]\.' || lower(r.code) || '\.arena\.example$');
+WHERE s.host ~ ('^br-(0[1-9]|1[0-2])\.' || lower(r.code) || '\.arena\.example$');
 
 CREATE TEMP VIEW demo_players AS
 SELECT p.*, r.id AS region_id
@@ -12,7 +12,7 @@ FROM players p JOIN regions r ON p.email LIKE '%@' || lower(r.code) || '.arena.e
 
 CREATE TEMP VIEW demo_workers AS
 SELECT w.* FROM workers w JOIN regions r ON r.id = w.region_id
-WHERE w.host ~ ('^mod-0[1-3]\.' || lower(r.code) || '\.arena\.example$');
+WHERE w.host ~ ('^mod-0[1-9]\.' || lower(r.code) || '\.arena\.example$');
 
 CREATE TEMP VIEW demo_matches AS
 SELECT m.* FROM matches m JOIN demo_servers s ON s.id = m.server_id;
@@ -26,24 +26,33 @@ SELECT r.*, m.finished_at
 FROM reports r JOIN demo_matches m ON m.id = r.match_id;
 
 DO $$
-DECLARE bad_id bigint;
+DECLARE
+    bad_id bigint;
+    local_region smallint;
+    expected_status_counts bigint[];
 BEGIN
-    IF (SELECT count(*) FROM demo_servers WHERE status_id = 1) <> 3
+    SELECT min(region_id) INTO local_region FROM demo_servers;
+    expected_status_counts := CASE local_region
+        WHEN 3 THEN ARRAY[83, 56, 84, 27, 27]
+        ELSE ARRAY[84, 56, 84, 27, 27]
+    END;
+    IF (SELECT count(*) FROM demo_servers WHERE status_id = 1) <> 12
        OR (SELECT count(DISTINCT region_id) FROM demo_servers) <> 1
-       OR (SELECT count(*) FROM demo_workers) <> 3
-       OR (SELECT count(*) FROM demo_workers WHERE status_id = 1) <> 2 THEN
-        RAISE EXCEPTION 'Ожидалось три сервера и три модератора, из них два активных';
+       OR (SELECT count(*) FROM demo_workers) <> 9
+       OR (SELECT count(*) FROM demo_workers WHERE status_id = 1) <> 8 THEN
+        RAISE EXCEPTION 'Ожидалось 12 серверов и 9 модераторов, из них 8 активных';
     END IF;
 
     IF EXISTS (SELECT FROM regions r LEFT JOIN demo_players p ON p.region_id = r.id
-               GROUP BY r.id HAVING count(p.id) <> 120)
-       OR (SELECT count(DISTINCT player_id) FROM demo_stats) <> 120 THEN
-        RAISE EXCEPTION 'Ожидалось по 120 реплицированных игроков из каждого региона и 120 участников местных матчей';
+               GROUP BY r.id HAVING count(p.id) <> CASE r.id WHEN 1 THEN 3340 ELSE 3330 END)
+       OR EXISTS (SELECT FROM demo_players p WHERE p.region_id = local_region
+                     AND NOT EXISTS (SELECT FROM demo_stats s WHERE s.player_id = p.id)) THEN
+        RAISE EXCEPTION 'Ожидалось 10000 реплицированных игроков и участие всех местных игроков в матчах';
     END IF;
 
-    IF (SELECT count(*) FROM demo_matches) <> 12
-       OR (SELECT count(DISTINCT server_id) FROM demo_matches) <> 3 THEN
-        RAISE EXCEPTION 'Ожидалось 12 демонстрационных матчей на трёх серверах';
+    IF (SELECT count(*) FROM demo_matches) <> (CASE local_region WHEN 1 THEN 334 ELSE 333 END)
+       OR (SELECT count(DISTINCT server_id) FROM demo_matches) <> 12 THEN
+        RAISE EXCEPTION 'Ожидалось 334 матча в EU или 333 матча в AS/US на 12 серверах';
     END IF;
 
     SELECT id INTO bad_id FROM demo_matches
@@ -56,7 +65,9 @@ BEGIN
     GROUP BY m.id HAVING count(DISTINCT s.player_id) <> 60
        OR count(*) FILTER (WHERE result_id = 1 AND deaths = 0 AND kills >= 1) <> 1
        OR count(*) FILTER (WHERE result_id = 2 AND deaths = 1) <> 59
-       OR sum(kills) <> 59 OR sum(assists) NOT BETWEEN 1 AND 58
+       OR sum(kills) > sum(deaths) OR sum(kills) <> 59
+       OR count(*) FILTER (WHERE result_id = 1 AND deaths <> 0) <> 0
+       OR sum(assists) NOT BETWEEN 1 AND 58
     LIMIT 1;
     IF FOUND THEN RAISE EXCEPTION 'Неверный состав лобби или боевая статистика матча %', bad_id; END IF;
 
@@ -75,17 +86,25 @@ BEGIN
     LIMIT 1;
     IF FOUND THEN RAISE EXCEPTION 'Участник % недоступен для этого матча', bad_id; END IF;
 
-    SELECT a.id INTO bad_id FROM demo_matches a JOIN demo_matches b
-      ON a.id < b.id AND a.started_at < b.finished_at AND b.started_at < a.finished_at
-    WHERE a.server_id = b.server_id OR EXISTS (
-        SELECT FROM demo_stats x JOIN demo_stats y USING (player_id)
-        WHERE x.match_id = a.id AND y.match_id = b.id
-    ) LIMIT 1;
-    IF FOUND THEN RAISE EXCEPTION 'Конфликт расписания сервера или участников матча %', bad_id; END IF;
+    SELECT id INTO bad_id FROM (
+        SELECT id, started_at,
+               max(finished_at) OVER (PARTITION BY server_id ORDER BY started_at, id
+                   ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING) AS previous_finish
+        FROM demo_matches
+    ) schedule WHERE started_at < previous_finish LIMIT 1;
+    IF FOUND THEN RAISE EXCEPTION 'Конфликт расписания сервера в матче %', bad_id; END IF;
+
+    SELECT match_id INTO bad_id FROM (
+        SELECT match_id, started_at,
+               max(finished_at) OVER (PARTITION BY player_id ORDER BY started_at, match_id
+                   ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING) AS previous_finish
+        FROM demo_stats
+    ) schedule WHERE started_at < previous_finish LIMIT 1;
+    IF FOUND THEN RAISE EXCEPTION 'Конфликт расписания участника в матче %', bad_id; END IF;
 
     IF (SELECT array_agg(status_count ORDER BY status_id) FROM (
             SELECT status_id, count(*) AS status_count FROM demo_reports GROUP BY status_id
-        ) statuses) IS DISTINCT FROM ARRAY[3, 2, 3, 1, 1]::bigint[]
+        ) statuses) IS DISTINCT FROM expected_status_counts
        OR (SELECT array_agg(DISTINCT status_id ORDER BY status_id) FROM demo_reports)
            IS DISTINCT FROM ARRAY[1, 2, 3, 4, 5]::smallint[] THEN
         RAISE EXCEPTION 'Демонстрационные жалобы имеют неожиданные статусы';
@@ -106,7 +125,7 @@ BEGIN
     IF FOUND THEN RAISE EXCEPTION 'Неверные участники, назначение, статус или время жалобы %', bad_id; END IF;
 
     IF EXISTS (SELECT FROM regions r LEFT JOIN demo_players p ON p.region_id = r.id
-               LEFT JOIN bans b ON b.player_id = p.id GROUP BY r.id HAVING count(b.player_id) <> 1)
+               LEFT JOIN bans b ON b.player_id = p.id GROUP BY r.id HAVING count(b.player_id) <> 27)
        OR EXISTS (SELECT FROM demo_reports r JOIN report_reasons reason ON reason.id = r.reason_id
                   LEFT JOIN bans b ON b.player_id = r.reported_player_id
                   WHERE r.status_id = 4 AND (b.reason IS DISTINCT FROM reason.description OR b.created_at < r.resolved_at))
