@@ -243,6 +243,10 @@ class CentralReport(BaseModel):
     comment: str
 
 
+class CentralReportListItem(CentralReport):
+    reason_name: str
+
+
 class Report(CentralReport):
     match_id: str
 
@@ -255,6 +259,8 @@ class Ban(BaseModel):
 
 class CentralBan(Ban):
     report_id: str
+    region_id: int
+    worker_id: int | None
 
 
 class DictionaryItem(BaseModel):

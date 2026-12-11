@@ -12,3 +12,4 @@ __pycache__/
 
 # Application build artifacts
 src/client/dist/
+*.docx

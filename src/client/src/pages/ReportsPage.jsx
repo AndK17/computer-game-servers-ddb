@@ -6,6 +6,7 @@ import {
   Descriptions,
   Form,
   Input,
+  InputNumber,
   Modal,
   Select,
   Space,
@@ -138,6 +139,8 @@ export default function ReportsPage() {
       )}
       <DataTable
         path={path}
+        defaultSort={central ? "created_at" : "id"}
+        defaultOrder={central ? "desc" : "asc"}
         columns={[
           {
             title: "ID",
@@ -151,6 +154,7 @@ export default function ReportsPage() {
           { title: "Регион", dataIndex: "region_id" },
           { title: "Автор", dataIndex: "reporter_id" },
           { title: "Обвиняемый", dataIndex: "reported_player_id" },
+          ...(central ? [{ title: "Причина", dataIndex: "reason_name" }] : []),
           {
             title: "Состояние",
             dataIndex: "status_id",
@@ -243,13 +247,32 @@ export default function ReportsPage() {
               style={{ width: 240 }}
             />
             {central && (
-              <Select
-                allowClear
-                placeholder="Все регионы"
-                options={regions}
-                onChange={(v) => change("region_id", v)}
-                style={{ width: 180 }}
-              />
+              <>
+                <Select
+                  allowClear
+                  placeholder="Все регионы"
+                  options={regions}
+                  onChange={(v) => change("region_id", v)}
+                  style={{ width: 180 }}
+                />
+                <InputNumber
+                  aria-label="ID обвиняемого"
+                  placeholder="ID обвиняемого"
+                  min={1}
+                  max={2147483647}
+                  precision={0}
+                  controls={false}
+                  onChange={(id) =>
+                    change(
+                      "reported_player_id",
+                      Number.isInteger(id) && id >= 1 && id <= 2147483647
+                        ? id
+                        : undefined,
+                    )
+                  }
+                  style={{ width: 160 }}
+                />
+              </>
             )}
           </>
         )}

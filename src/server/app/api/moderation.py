@@ -1,6 +1,7 @@
 import logging
+from typing import Annotated
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Query
 from psycopg import Error as DatabaseError
 
 from app.core.context import require, regional
@@ -14,6 +15,7 @@ from .schemas import (
     Listing,
     Report,
     CentralReport,
+    CentralReportListItem,
     ReportCreate,
     ReportPatch,
     Decision,
@@ -27,13 +29,17 @@ router = APIRouter(tags=["Модерация"])
 
 @router.get(
     "/reports",
-    response_model=Listing[CentralReport],
-    description="Только central_admin и analyst. Центральная проекция; отсутствующие региональные поля не добавляются.",
+    response_model=Listing[CentralReportListItem],
+    description="Только central_admin и analyst. Центральная копия жалоб с названиями причин и фильтром по обвиняемому.",
 )
-def central_reports(ctx: Ctx, p: Paging) -> dict:
+def central_reports(
+    ctx: Ctx,
+    p: Paging,
+    reported_player_id: Annotated[int | None, Query(ge=1, le=2147483647)] = None,
+) -> dict:
     require(ctx, "central_admin", "analyst")
     with db.connection("central") as conn:
-        return q.reports(conn, p, central=True)
+        return q.reports(conn, p, central=True, reported_player_id=reported_player_id)
 
 
 @router.get(
@@ -126,12 +132,12 @@ def decide(r: RegionPath, report_id: BigPath, ctx: Ctx, body: Decision) -> dict:
 @router.get(
     "/bans",
     response_model=Listing[CentralBan],
-    description="Только central_admin и analyst. Центральная проекция; отсутствующие региональные поля не добавляются.",
+    description="Только central_admin и analyst. Центральные блокировки с регионом и исполнителем жалобы-основания.",
 )
 def central_bans(ctx: Ctx, p: Paging) -> dict:
     require(ctx, "central_admin", "analyst")
     with db.connection("central") as conn:
-        return q.bans(conn, p)
+        return q.central_bans(conn, p)
 
 
 @router.get(

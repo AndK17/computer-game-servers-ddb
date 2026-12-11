@@ -5,8 +5,28 @@ from . import common as q
 
 
 def reports(
-    conn: Connection, p: Page, *, reporter: int | None = None, central: bool = False
+    conn: Connection,
+    p: Page,
+    *,
+    reporter: int | None = None,
+    reported_player_id: int | None = None,
+    central: bool = False,
 ) -> dict:
+    filters = []
+    args = []
+    if reporter is not None:
+        filters.append("reporter_id = %s")
+        args.append(reporter)
+    if reported_player_id is not None:
+        filters.append("reported_player_id = %s")
+        args.append(reported_player_id)
+    projection = "*"
+    if central:
+        projection = """
+            reports.*,
+            (SELECT name FROM public.report_reasons WHERE id = reports.reason_id)
+                AS reason_name
+        """
     return q.listing(
         conn,
         "reports",
@@ -22,8 +42,9 @@ def reports(
         search=("comment",),
         status=True,
         region=central,
-        where="reporter_id = %s" if reporter is not None else "TRUE",
-        args=(reporter,) if reporter is not None else (),
+        where=" AND ".join(filters) or "TRUE",
+        args=tuple(args),
+        projection=projection,
     )
 
 
@@ -106,6 +127,26 @@ def bans(conn: Connection, p: Page, player_id: int | None = None) -> dict:
         where="player_id = %s" if player_id is not None else "TRUE",
         args=(player_id,) if player_id is not None else (),
     )
+
+
+def central_bans(conn: Connection, p: Page) -> dict:
+    result = bans(conn, p)
+    if not result["data"]:
+        return result
+    report_ids = [int(row["report_id"]) for row in result["data"]]
+    reports = conn.execute(
+        """
+        SELECT id, region_id, worker_id
+        FROM public.reports
+        WHERE id = ANY(%s::bigint[])
+        """,
+        (report_ids,),
+    ).fetchall()
+    reports_by_id = {str(row["id"]): row for row in reports}
+    for ban in result["data"]:
+        report = reports_by_id[ban["report_id"]]
+        ban.update(region_id=report["region_id"], worker_id=report["worker_id"])
+    return result
 
 
 def revoke(conn: Connection, player_id: int) -> None:

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Button, Card, Space, Statistic, Table, Typography } from "antd";
+import { Button, Card, Select, Space, Statistic, Table, Typography } from "antd";
 import { useSession } from "../context/DemoSessionContext";
 import { formatDate, useData } from "../lib/data";
 import { downloadCsv } from "../lib/csv";
@@ -21,11 +21,150 @@ const distributionColumns = [
   { title: "Количество", dataIndex: "count" },
 ];
 
+const reportsByRole = {
+  analyst: [
+    {
+      value: "leaderboard",
+      label: "Общий рейтинг игроков",
+      rowKey: "player_id",
+      columns: [
+        ["player_id", "Игрок"],
+        ["total_score", "Сумма очков"],
+      ],
+    },
+    {
+      value: "regional-activity",
+      label: "Активность регионов",
+      rowKey: "region_id",
+      columns: [
+        ["region_id", "Регион"],
+        ["matches_with_players", "Матчи с участниками"],
+        ["players", "Уникальные игроки"],
+        ["participations", "Участия"],
+        ["average_score", "Средний балл за участие"],
+      ],
+    },
+    {
+      value: "report-reasons-by-region",
+      label: "Причины жалоб по регионам",
+      rowKey: (row) => `${row.region_id}:${row.reason_id}`,
+      columns: [
+        ["region_id", "Регион"],
+        ["reason", "Причина"],
+        ["reports_count", "Жалобы"],
+      ],
+    },
+  ],
+  central_admin: [
+    {
+      value: "moderation-decisions",
+      label: "Решения модераторов",
+      rowKey: (row) => `${row.region_id}:${row.worker_id}`,
+      columns: [
+        ["region_id", "Регион"],
+        ["worker_id", "Исполнитель"],
+        ["rejected", "Отклонено"],
+        ["ban_decisions", "Решения о блокировке"],
+        ["revoked_decisions", "Отменено"],
+      ],
+    },
+    {
+      value: "worker-workload",
+      label: "Нагрузка исполнителей",
+      rowKey: "worker_id",
+      columns: [
+        ["region_id", "Регион"],
+        ["worker_id", "Исполнитель"],
+        ["model_name", "Модель"],
+        ["open_reports", "Открытые жалобы"],
+      ],
+    },
+  ],
+  regional_admin: [
+    {
+      value: "banned-participants",
+      label: "Заблокированные участники матчей",
+      rowKey: "player_id",
+      columns: [
+        ["player_id", "Игрок"],
+        ["nickname", "Ник"],
+        ["ban_reason", "Причина блокировки"],
+        ["matches_played", "Матчи в регионе"],
+      ],
+    },
+  ],
+};
+
 export default function AnalyticsPage() {
   const { session } = useSession();
+  const [selected, setSelected] = useState("overview");
   const [node, setNode] = useState(
     session.role === "regional_admin" ? session.region_id : "central",
   );
+  const reports = reportsByRole[session.role];
+  const report = reports.find(({ value }) => value === selected);
+  return (
+    <>
+      <Typography.Title>Отчёты</Typography.Title>
+      <Select
+        aria-label="Вид отчёта"
+        className="no-print"
+        value={selected}
+        onChange={setSelected}
+        options={[
+          { value: "overview", label: "Отчёт выбранного узла" },
+          ...reports.map(({ value, label }) => ({ value, label })),
+        ]}
+        style={{ minWidth: 290, marginBottom: 16 }}
+      />
+      {report ? (
+        <SummaryReport key={report.value} report={report} session={session} />
+      ) : (
+        <NodeReport node={node} setNode={setNode} />
+      )}
+    </>
+  );
+}
+
+function SummaryReport({ report, session }) {
+  const regional = session.role === "regional_admin";
+  const path = regional
+    ? `/regions/${session.region_id}/analytics/${report.value}`
+    : `/analytics/${report.value}`;
+  const query = useData(path);
+  return (
+    <>
+      <p>
+        Источник: {regional ? session.region_name || session.region_id : "ЦО"}
+      </p>
+      <Button
+        className="no-print"
+        onClick={() => query.refetch()}
+        loading={query.isFetching}
+      >
+        Обновить
+      </Button>
+      <RequestError error={query.error} retry={() => query.refetch()} />
+      {!query.error && (
+        <Table
+          rowKey={report.rowKey}
+          columns={report.columns.map(([dataIndex, title]) => ({
+            dataIndex,
+            title,
+            render: (value) => value ?? "—",
+          }))}
+          dataSource={query.data?.data || []}
+          loading={query.isFetching}
+          pagination={{ defaultPageSize: 20, hideOnSinglePage: true }}
+          scroll={{ x: "max-content" }}
+          locale={{ emptyText: "Записей нет" }}
+        />
+      )}
+    </>
+  );
+}
+
+function NodeReport({ node, setNode }) {
   const query = useData(
     node === "central" ? "/analytics" : `/regions/${node}/analytics`,
   );
@@ -57,7 +196,6 @@ export default function AnalyticsPage() {
   }
   return (
     <>
-      <Typography.Title>Отчёт выбранного узла</Typography.Title>
       <Space wrap className="no-print">
         <RegionPicker central value={node} onChange={setNode} />
         <Button onClick={() => query.refetch()} loading={query.isFetching}>

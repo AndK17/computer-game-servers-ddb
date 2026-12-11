@@ -1,5 +1,80 @@
 from datetime import datetime, timezone
+from typing import Literal
+
 from psycopg import Connection
+
+CentralReportName = Literal[
+    "leaderboard",
+    "regional-activity",
+    "moderation-decisions",
+    "worker-workload",
+    "report-reasons-by-region",
+]
+
+CENTRAL_REPORTS: dict[CentralReportName, str] = {
+    "leaderboard": """
+        SELECT player_id, SUM(score)::text AS total_score
+        FROM global.player_match_stats
+        GROUP BY player_id
+        ORDER BY SUM(score) DESC, player_id
+        LIMIT 20
+    """,
+    "regional-activity": """
+        SELECT region_id,
+               COUNT(DISTINCT match_id) AS matches_with_players,
+               COUNT(DISTINCT player_id) AS players,
+               COUNT(*) AS participations,
+               ROUND(AVG(score), 2)::text AS average_score
+        FROM global.player_match_stats
+        GROUP BY region_id
+        ORDER BY region_id
+    """,
+    "moderation-decisions": """
+        SELECT region_id, worker_id,
+               COUNT(*) FILTER (WHERE status_id = 3) AS rejected,
+               COUNT(*) FILTER (WHERE status_id = 4) AS ban_decisions,
+               COUNT(*) FILTER (WHERE status_id = 6) AS revoked_decisions
+        FROM public.reports
+        WHERE status_id IN (3, 4, 6)
+        GROUP BY region_id, worker_id
+        ORDER BY region_id, worker_id
+    """,
+    "worker-workload": """
+        SELECT w.region_id, w.id AS worker_id, w.model_name,
+               COUNT(r.id) AS open_reports
+        FROM public.workers w
+        LEFT JOIN public.reports r
+            ON r.worker_id = w.id AND r.status_id IN (1, 2)
+        GROUP BY w.region_id, w.id, w.model_name
+        ORDER BY open_reports DESC, w.id
+    """,
+    "report-reasons-by-region": """
+        SELECT r.region_id, rr.id AS reason_id, rr.name AS reason,
+               COUNT(*) AS reports_count
+        FROM public.reports r
+        JOIN public.report_reasons rr ON rr.id = r.reason_id
+        GROUP BY r.region_id, rr.id, rr.name
+        ORDER BY r.region_id, reports_count DESC, rr.id
+    """,
+}
+
+
+def central_report(conn: Connection, name: CentralReportName) -> list[dict]:
+    return conn.execute(CENTRAL_REPORTS[name]).fetchall()
+
+
+def banned_participants(conn: Connection) -> list[dict]:
+    return conn.execute(
+        """
+        SELECT p.id AS player_id, p.nickname, b.reason AS ban_reason,
+               COUNT(*) AS matches_played
+        FROM public.player_match_stats s
+        JOIN public.players p ON p.id = s.player_id
+        JOIN public.bans b ON b.player_id = p.id
+        GROUP BY p.id, p.nickname, b.reason
+        ORDER BY matches_played DESC, p.id
+        """
+    ).fetchall()
 
 
 def report(conn: Connection, node: str) -> dict:

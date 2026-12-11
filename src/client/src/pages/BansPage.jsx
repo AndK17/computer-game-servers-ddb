@@ -18,6 +18,8 @@ export default function BansPage() {
       <DataTable
         path={central ? "/bans" : `/regions/${session.region_id}/bans`}
         rowKey="player_id"
+        defaultSort={central ? "created_at" : "id"}
+        defaultOrder={central ? "desc" : "asc"}
         columns={[
           { title: "Игрок", dataIndex: "player_id" },
           { title: "Причина", dataIndex: "reason" },
@@ -28,6 +30,12 @@ export default function BansPage() {
                   title: "Основание",
                   dataIndex: "report_id",
                   render: (id) => id && <Link to={`/reports/${id}`}>{id}</Link>,
+                },
+                { title: "Регион", dataIndex: "region_id" },
+                {
+                  title: "Исполнитель",
+                  dataIndex: "worker_id",
+                  render: (id) => id ?? "Не назначен",
                 },
               ]
             : []),

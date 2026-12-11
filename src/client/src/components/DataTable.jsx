@@ -11,12 +11,14 @@ export default function DataTable({
   rowKey = "id",
   filter,
   sortFields = [],
+  defaultSort = "id",
+  defaultOrder = "asc",
 }) {
   const [params, setParams] = useState({
     page: 1,
     page_size: 20,
-    sort: "id",
-    order: "asc",
+    sort: defaultSort,
+    order: defaultOrder,
   });
   const query = useData(path, { ...params, ...extraFilters });
   function change(key, value) {
