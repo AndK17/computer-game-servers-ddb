@@ -1,8 +1,9 @@
 import { workerStatus } from "../lib/labels";
 import { sortOptions } from "../lib/labels";
 import { useState } from "react";
-import { Button, Select, Space, Typography } from "antd";
+import { Button, Card, Select, Space } from "antd";
 import { regions, useSession } from "../context/DemoSessionContext";
+import PageHeader from "../components/PageHeader";
 import DataTable from "../components/DataTable";
 import EditDialog from "../components/EditDialog";
 import DictionarySelect from "../components/DictionarySelect";
@@ -16,9 +17,12 @@ export default function WorkersPage() {
   const path = writable ? `/regions/${session.region_id}/workers` : "/workers";
   return (
     <>
-      <Typography.Title>Исполнители модерации</Typography.Title>
-      <p>Источник: {writable ? "региональный узел" : "сводная копия ЦО"}</p>
-      <DataTable
+      <PageHeader
+        title="Исполнители модерации"
+        subtitle={`Источник: ${writable ? "региональный узел" : "сводная копия ЦО"}`}
+      />
+      <Card>
+        <DataTable
         path={path}
         columns={[
           { title: "ID", dataIndex: "id" },
@@ -32,6 +36,7 @@ export default function WorkersPage() {
             ? [
                 {
                   title: "Действия",
+                  fixed: "right",
                   render: (_, row) => (
                     <Space>
                       <Button onClick={() => setEditing(row.id)}>
@@ -91,7 +96,8 @@ export default function WorkersPage() {
             </Button>
           )
         }
-      />
+        />
+      </Card>
       {editing !== undefined && (
         <EditDialog
           title="Исполнитель"

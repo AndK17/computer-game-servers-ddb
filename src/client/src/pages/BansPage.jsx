@@ -1,7 +1,8 @@
-import { Typography } from "antd";
+import { Card } from "antd";
 import { Link } from "react-router-dom";
 import { useSession } from "../context/DemoSessionContext";
 import { formatDate } from "../lib/data";
+import PageHeader from "../components/PageHeader";
 import DataTable from "../components/DataTable";
 import ConfirmAction from "../components/ConfirmAction";
 
@@ -10,12 +11,12 @@ export default function BansPage() {
   const central = ["central_admin", "analyst"].includes(session.role);
   return (
     <>
-      <Typography.Title>Блокировки</Typography.Title>
-      <p>
-        Источник:{" "}
-        {central ? "центральные баны" : "региональная копия блокировок"}
-      </p>
-      <DataTable
+      <PageHeader
+        title="Блокировки"
+        subtitle={`Источник: ${central ? "центральные баны" : "региональная копия блокировок"}`}
+      />
+      <Card>
+        <DataTable
         path={central ? "/bans" : `/regions/${session.region_id}/bans`}
         rowKey="player_id"
         defaultSort={central ? "created_at" : "id"}
@@ -43,6 +44,7 @@ export default function BansPage() {
             ? [
                 {
                   title: "Действия",
+                  fixed: "right",
                   render: (_, row) => (
                     <ConfirmAction
                       label="Снять блокировку"
@@ -59,7 +61,8 @@ export default function BansPage() {
           { value: "id", label: "Игрок" },
           { value: "created_at", label: "Дата" },
         ]}
-      />
+        />
+      </Card>
     </>
   );
 }

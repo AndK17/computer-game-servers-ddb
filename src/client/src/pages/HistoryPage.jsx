@@ -1,9 +1,10 @@
 import { matchStatus } from "../lib/labels";
 import { useState } from "react";
-import { Alert, Button, Table, Typography } from "antd";
+import { Alert, Button, Card, Table } from "antd";
 import { Link } from "react-router-dom";
 import { formatDate, useData } from "../lib/data";
 import { useSession } from "../context/DemoSessionContext";
+import PageHeader from "../components/PageHeader";
 import RequestError from "../components/RequestError";
 import { statColumns } from "./MatchPage";
 
@@ -14,11 +15,15 @@ export default function HistoryPage() {
   const unavailable = query.data?.unavailable_regions || [];
   return (
     <>
-      <Typography.Title>Моя история</Typography.Title>
-      <p>Функция player_history · узел подключения: {session.region_name}</p>
-      <Button onClick={() => query.refetch()} loading={query.isFetching}>
-        Обновить
-      </Button>
+      <PageHeader
+        title="Моя история"
+        subtitle={`Функция player_history · узел подключения: ${session.region_name}`}
+        extra={
+          <Button onClick={() => query.refetch()} loading={query.isFetching}>
+            Обновить
+          </Button>
+        }
+      />
       <RequestError error={query.error} retry={() => query.refetch()} />
       {!!unavailable.length && (
         <Alert
@@ -29,8 +34,10 @@ export default function HistoryPage() {
         />
       )}
       {!query.error && (
-        <Table
-          rowKey="id"
+        <Card>
+          <Table
+            size="middle"
+            rowKey="id"
           loading={query.isFetching}
           dataSource={query.data?.data || []}
           scroll={{ x: "max-content" }}
@@ -68,7 +75,8 @@ export default function HistoryPage() {
                 page_size: size,
               }),
           }}
-        />
+          />
+        </Card>
       )}
     </>
   );

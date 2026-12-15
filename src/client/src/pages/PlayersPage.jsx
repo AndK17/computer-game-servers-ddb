@@ -1,7 +1,8 @@
 import { useState } from "react";
-import { Alert, Button, Card, Descriptions, Space, Typography } from "antd";
+import { Alert, Button, Card, Descriptions, Space } from "antd";
 import { useSession } from "../context/DemoSessionContext";
 import { formatDate, useData } from "../lib/data";
+import PageHeader from "../components/PageHeader";
 import DataTable from "../components/DataTable";
 import EditDialog from "../components/EditDialog";
 import RequestError from "../components/RequestError";
@@ -11,33 +12,35 @@ export function PlayersPage() {
   const [editing, setEditing] = useState(undefined);
   return (
     <>
-      <Typography.Title>Игроки</Typography.Title>
-      <p>Источник: центральные оригиналы</p>
-      <DataTable
-        path="/players"
-        columns={[
-          { title: "ID", dataIndex: "id" },
-          { title: "Ник", dataIndex: "nickname" },
-          { title: "Email", dataIndex: "email" },
-          { title: "Создан", dataIndex: "created_at", render: formatDate },
-          {
-            title: "Действия",
-            render: (_, row) => (
-              <Button onClick={() => setEditing(row.id)}>Изменить</Button>
-            ),
-          },
-        ]}
-        sortFields={[
-          { value: "id", label: "ID" },
-          { value: "nickname", label: "Ник" },
-          { value: "created_at", label: "Создание" },
-        ]}
-        actions={
-          <Button type="primary" onClick={() => setEditing(null)}>
-            Создать игрока
-          </Button>
-        }
-      />
+      <PageHeader title="Игроки" subtitle="Источник: центральные оригиналы" />
+      <Card>
+        <DataTable
+          path="/players"
+          columns={[
+            { title: "ID", dataIndex: "id" },
+            { title: "Ник", dataIndex: "nickname" },
+            { title: "Email", dataIndex: "email" },
+            { title: "Создан", dataIndex: "created_at", render: formatDate },
+            {
+              title: "Действия",
+              fixed: "right",
+              render: (_, row) => (
+                <Button onClick={() => setEditing(row.id)}>Изменить</Button>
+              ),
+            },
+          ]}
+          sortFields={[
+            { value: "id", label: "ID" },
+            { value: "nickname", label: "Ник" },
+            { value: "created_at", label: "Создание" },
+          ]}
+          actions={
+            <Button type="primary" onClick={() => setEditing(null)}>
+              Создать игрока
+            </Button>
+          }
+        />
+      </Card>
       {editing !== undefined && (
         <EditDialog
           title={editing == null ? "Создать игрока" : "Изменить игрока"}
@@ -64,8 +67,10 @@ export function ProfilePage() {
     saved.email === player.email;
   return (
     <Space direction="vertical" size="middle" style={{ width: "100%" }}>
-      <Typography.Title>Мой профиль</Typography.Title>
-      <p>Источник просмотра: региональная копия · {session.region_name}</p>
+      <PageHeader
+        title="Мой профиль"
+        subtitle={`Источник просмотра: региональная копия · ${session.region_name}`}
+      />
       {saved && (
         <Alert
           showIcon

@@ -1,8 +1,9 @@
 import { useState } from "react";
-import { Button, Card, Space, Typography, Alert } from "antd";
+import { Button, Card, Space, Alert } from "antd";
 import { Link } from "react-router-dom";
 import { roles, useSession } from "../context/DemoSessionContext";
 import { request } from "../api/client";
+import PageHeader from "../components/PageHeader";
 import RequestError from "../components/RequestError";
 
 export default function OverviewPage() {
@@ -26,16 +27,14 @@ export default function OverviewPage() {
   }
   return (
     <Space direction="vertical" size="large" style={{ width: "100%" }}>
-      <div>
-        <Typography.Title>Обзор</Typography.Title>
-        <p>
-          {roles[session.role]} ·{" "}
-          {session.region_name || "Центральные и региональные данные"}
-        </p>
-      </div>
+      <PageHeader
+        title="Обзор"
+        subtitle={`${roles[session.role]} · ${session.region_name || "Центральные и региональные данные"}`}
+      />
       <Alert
         type="info"
         showIcon
+        closable
         message="Данные читаются с выбранного узла"
         description="Обновление таблицы повторяет чтение. Репликация, консолидация и обновление снимков — отдельные процессы."
       />

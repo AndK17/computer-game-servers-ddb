@@ -1,8 +1,9 @@
 import { useState } from "react";
-import { Button, Card, Select, Space, Statistic, Table, Typography } from "antd";
+import { Button, Card, Select, Space, Statistic, Table } from "antd";
 import { useSession } from "../context/DemoSessionContext";
 import { formatDate, useData } from "../lib/data";
 import { downloadCsv } from "../lib/csv";
+import PageHeader from "../components/PageHeader";
 import RegionPicker from "../components/RegionPicker";
 import RequestError from "../components/RequestError";
 
@@ -105,17 +106,20 @@ export default function AnalyticsPage() {
   const report = reports.find(({ value }) => value === selected);
   return (
     <>
-      <Typography.Title>Отчёты</Typography.Title>
-      <Select
-        aria-label="Вид отчёта"
-        className="no-print"
-        value={selected}
-        onChange={setSelected}
-        options={[
-          { value: "overview", label: "Отчёт выбранного узла" },
-          ...reports.map(({ value, label }) => ({ value, label })),
-        ]}
-        style={{ minWidth: 290, marginBottom: 16 }}
+      <PageHeader
+        title="Отчёты"
+        extra={
+          <Select
+            aria-label="Вид отчёта"
+            value={selected}
+            onChange={setSelected}
+            options={[
+              { value: "overview", label: "Отчёт выбранного узла" },
+              ...reports.map(({ value, label }) => ({ value, label })),
+            ]}
+            style={{ minWidth: 290 }}
+          />
+        }
       />
       {report ? (
         <SummaryReport key={report.value} report={report} session={session} />
@@ -133,20 +137,19 @@ function SummaryReport({ report, session }) {
     : `/analytics/${report.value}`;
   const query = useData(path);
   return (
-    <>
+    <Card>
       <p>
         Источник: {regional ? session.region_name || session.region_id : "ЦО"}
       </p>
-      <Button
-        className="no-print"
-        onClick={() => query.refetch()}
-        loading={query.isFetching}
-      >
-        Обновить
-      </Button>
+      <div className="table-tools no-print">
+        <Button onClick={() => query.refetch()} loading={query.isFetching}>
+          Обновить
+        </Button>
+      </div>
       <RequestError error={query.error} retry={() => query.refetch()} />
       {!query.error && (
         <Table
+          size="middle"
           rowKey={report.rowKey}
           columns={report.columns.map(([dataIndex, title]) => ({
             dataIndex,
@@ -160,7 +163,7 @@ function SummaryReport({ report, session }) {
           locale={{ emptyText: "Записей нет" }}
         />
       )}
-    </>
+    </Card>
   );
 }
 
@@ -196,7 +199,7 @@ function NodeReport({ node, setNode }) {
   }
   return (
     <>
-      <Space wrap className="no-print">
+      <Space wrap className="table-tools no-print">
         <RegionPicker central value={node} onChange={setNode} />
         <Button onClick={() => query.refetch()} loading={query.isFetching}>
           Обновить
@@ -233,37 +236,41 @@ function NodeReport({ node, setNode }) {
               </Card>
             ))}
           </div>
-          <Typography.Title level={3}>Жалобы по состояниям</Typography.Title>
-          <Table
-            rowKey="id"
-            columns={distributionColumns}
-            dataSource={data.by_status}
-            pagination={false}
-          />
-          <Typography.Title level={3}>Жалобы по причинам</Typography.Title>
-          <Table
-            rowKey="id"
-            columns={distributionColumns}
-            dataSource={data.by_reason}
-            pagination={false}
-          />
-          {data.top_players && (
-            <>
-              <Typography.Title level={3}>
-                Первые 20 игроков по очкам
-              </Typography.Title>
+          <Space direction="vertical" size="middle" style={{ width: "100%" }}>
+            <Card title="Жалобы по состояниям">
               <Table
+                size="middle"
                 rowKey="id"
+                columns={distributionColumns}
+                dataSource={data.by_status}
                 pagination={false}
-                dataSource={data.top_players}
-                columns={[
-                  { title: "ID", dataIndex: "id" },
-                  { title: "Ник", dataIndex: "nickname" },
-                  { title: "Очки", dataIndex: "score" },
-                ]}
               />
-            </>
-          )}
+            </Card>
+            <Card title="Жалобы по причинам">
+              <Table
+                size="middle"
+                rowKey="id"
+                columns={distributionColumns}
+                dataSource={data.by_reason}
+                pagination={false}
+              />
+            </Card>
+            {data.top_players && (
+              <Card title="Первые 20 игроков по очкам">
+                <Table
+                  size="middle"
+                  rowKey="id"
+                  pagination={false}
+                  dataSource={data.top_players}
+                  columns={[
+                    { title: "ID", dataIndex: "id" },
+                    { title: "Ник", dataIndex: "nickname" },
+                    { title: "Очки", dataIndex: "score" },
+                  ]}
+                />
+              </Card>
+            )}
+          </Space>
         </>
       )}
     </>

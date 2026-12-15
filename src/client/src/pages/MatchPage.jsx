@@ -8,11 +8,11 @@ import {
   Form,
   Input,
   Space,
-  Typography,
 } from "antd";
 import { Link, useParams } from "react-router-dom";
 import { useSession } from "../context/DemoSessionContext";
 import { formatDate, useData } from "../lib/data";
+import PageHeader from "../components/PageHeader";
 import DataTable from "../components/DataTable";
 import EditDialog from "../components/EditDialog";
 import ConfirmAction from "../components/ConfirmAction";
@@ -43,10 +43,12 @@ export default function MatchPage() {
     session.role === "player" && String(session.region_id) === region;
   const match = query.data?.data;
   return (
-    <>
-      <Link to="/matches">← Матчи</Link>
-      <Typography.Title level={2}>Матч {matchId}</Typography.Title>
-      <p>Источник: регион {region}</p>
+    <Space direction="vertical" size="middle" style={{ width: "100%" }}>
+      <PageHeader
+        back={<Link to="/matches">← Матчи</Link>}
+        title={`Матч ${matchId}`}
+        subtitle={`Источник: регион ${region}`}
+      />
       <RequestError error={query.error} retry={() => query.refetch()} />
       <Card loading={query.isPending}>
         {match && (
@@ -72,24 +74,25 @@ export default function MatchPage() {
           />
         )}
       </Card>
-      <Typography.Title level={3}>Участники</Typography.Title>
-      {submitted && (
-        <Alert type="success" showIcon message="Жалоба сохранена" />
-      )}
-      {canReport && (
-        <p>
-          Подать жалобу можно только на другого участника своего матча. Участие
-          обоих игроков проверяется при сохранении.
-        </p>
-      )}
-      <DataTable
-        path={`${path}/participants`}
-        columns={[
-          { title: "ID участия", dataIndex: "id" },
-          ...statColumns,
-          {
-            title: "Действия",
-            render: (_, row) => (
+      <Card title="Участники">
+        {submitted && (
+          <Alert type="success" showIcon message="Жалоба сохранена" />
+        )}
+        {canReport && (
+          <p>
+            Подать жалобу можно только на другого участника своего матча. Участие
+            обоих игроков проверяется при сохранении.
+          </p>
+        )}
+        <DataTable
+          path={`${path}/participants`}
+          columns={[
+            { title: "ID участия", dataIndex: "id" },
+            ...statColumns,
+            {
+              title: "Действия",
+              fixed: "right",
+              render: (_, row) => (
               <Space>
                 {writable && (
                   <>
@@ -119,7 +122,8 @@ export default function MatchPage() {
             </Button>
           )
         }
-      />
+        />
+      </Card>
       {editing !== undefined && (
         <EditDialog
           title="Участник матча"
@@ -162,6 +166,6 @@ export default function MatchPage() {
           onClose={() => setReported(null)}
         />
       )}
-    </>
+    </Space>
   );
 }

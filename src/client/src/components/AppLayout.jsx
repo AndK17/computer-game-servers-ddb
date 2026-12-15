@@ -29,9 +29,7 @@ export default function AppLayout() {
   return (
     <Layout className="app-layout">
       <Layout.Sider breakpoint="lg" collapsedWidth="0" className="no-print">
-        <div className="brand">
-          GAME / DB<span>Распределённая платформа</span>
-        </div>
+        <div className="brand">Игровая платформа</div>
         <Menu
           theme="dark"
           selectedKeys={[`/${location.pathname.split("/")[1]}`]}
@@ -56,7 +54,7 @@ export default function AppLayout() {
         <Layout.Content className="app-content">
           <Outlet />
         </Layout.Content>
-        <Layout.Footer className="no-print">
+        <Layout.Footer className="app-footer no-print">
           <Typography.Text type="secondary">
             Учебная демонстрация · выбор роли не подтверждает личность
           </Typography.Text>

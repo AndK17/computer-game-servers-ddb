@@ -5,7 +5,23 @@ import { request } from "../api/client";
 import { useSession } from "../context/DemoSessionContext";
 import RequestError from "./RequestError";
 
-export default function ConfirmAction({
+export default function ConfirmAction(props) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button danger={props.danger} onClick={() => setOpen(true)}>
+        {props.label}
+      </Button>
+      <ConfirmActionDialog
+        {...props}
+        open={open}
+        onClose={() => setOpen(false)}
+      />
+    </>
+  );
+}
+
+export function ConfirmActionDialog({
   label,
   path,
   body,
@@ -13,8 +29,9 @@ export default function ConfirmAction({
   explanation,
   danger = false,
   onSuccess,
+  open,
+  onClose,
 }) {
-  const [open, setOpen] = useState(false);
   const { session } = useSession();
   const client = useQueryClient();
   const mutation = useMutation({
@@ -22,35 +39,28 @@ export default function ConfirmAction({
     onSuccess: async (result) => {
       await client.invalidateQueries({ queryKey: ["api"] });
       onSuccess?.(result);
-      setOpen(false);
+      onClose();
     },
   });
   return (
-    <>
-      <Button
-        danger={danger}
-        onClick={() => {
-          mutation.reset();
-          setOpen(true);
-        }}
-      >
-        {label}
-      </Button>
-      <Modal
-        open={open}
-        title={label}
-        okText="Подтвердить"
-        cancelText="Отмена"
-        onOk={() => mutation.mutate()}
-        onCancel={() => !mutation.isPending && setOpen(false)}
-        confirmLoading={mutation.isPending}
-        okButtonProps={{ danger }}
-        maskClosable={false}
-        cancelButtonProps={{ disabled: mutation.isPending }}
-      >
-        <p>{explanation || "Подтвердите изменение данных в БД"}</p>
-        <RequestError error={mutation.error} />
-      </Modal>
-    </>
+    <Modal
+      open={open}
+      title={label}
+      okText="Подтвердить"
+      cancelText="Отмена"
+      onOk={() => mutation.mutate()}
+      onCancel={() => {
+        if (mutation.isPending) return;
+        mutation.reset();
+        onClose();
+      }}
+      confirmLoading={mutation.isPending}
+      okButtonProps={{ danger }}
+      maskClosable={false}
+      cancelButtonProps={{ disabled: mutation.isPending }}
+    >
+      <p>{explanation || "Подтвердите изменение данных в БД"}</p>
+      <RequestError error={mutation.error} />
+    </Modal>
   );
 }

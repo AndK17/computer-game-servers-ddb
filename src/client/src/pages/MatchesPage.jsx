@@ -2,10 +2,11 @@ import SimulationForm from "../features/SimulationForm";
 import { matchStatus } from "../lib/labels";
 import { sortOptions } from "../lib/labels";
 import { useState } from "react";
-import { Button, Modal, Space, Typography } from "antd";
+import { Button, Card, Modal, Space } from "antd";
 import { Link } from "react-router-dom";
 import { useSession } from "../context/DemoSessionContext";
 import { formatDate } from "../lib/data";
+import PageHeader from "../components/PageHeader";
 import RegionPicker from "../components/RegionPicker";
 import DataTable from "../components/DataTable";
 import EditDialog from "../components/EditDialog";
@@ -27,29 +28,31 @@ export default function MatchesPage() {
   const writable = session.role === "regional_admin";
   return (
     <>
-      <Typography.Title>Матчи</Typography.Title>
-      <div className="page-source">
-        Источник: региональный узел{" "}
-        <RegionPicker value={region} onChange={setRegion} />
-      </div>
-      <DataTable
-        key={path}
-        path={path}
-        columns={[
-          {
-            title: "ID",
-            dataIndex: "id",
-            render: (id) => <Link to={`/matches/${region}/${id}`}>{id}</Link>,
-          },
-          { title: "Сервер", dataIndex: "server_id" },
-          { title: "Состояние", dataIndex: "status_id", render: matchStatus },
-          { title: "Начало", dataIndex: "started_at", render: formatDate },
-          { title: "Завершение", dataIndex: "finished_at", render: formatDate },
-          ...(writable
-            ? [
-                {
-                  title: "Действия",
-                  render: (_, row) => (
+      <PageHeader
+        title="Матчи"
+        subtitle="Источник: региональный узел"
+        extra={<RegionPicker value={region} onChange={setRegion} />}
+      />
+      <Card>
+        <DataTable
+          key={path}
+          path={path}
+          columns={[
+            {
+              title: "ID",
+              dataIndex: "id",
+              render: (id) => <Link to={`/matches/${region}/${id}`}>{id}</Link>,
+            },
+            { title: "Сервер", dataIndex: "server_id" },
+            { title: "Состояние", dataIndex: "status_id", render: matchStatus },
+            { title: "Начало", dataIndex: "started_at", render: formatDate },
+            { title: "Завершение", dataIndex: "finished_at", render: formatDate },
+            ...(writable
+              ? [
+                  {
+                    title: "Действия",
+                    fixed: "right",
+                    render: (_, row) => (
                     <Space>
                       <Button onClick={() => setEditing(row.id)}>
                         Изменить
@@ -96,7 +99,8 @@ export default function MatchesPage() {
             </Space>
           )
         }
-      />
+        />
+      </Card>
       {simulating && (
         <Modal
           open

@@ -1,7 +1,8 @@
 import { serverStatus } from "../lib/labels";
 import { useState } from "react";
-import { Button, Space, Typography } from "antd";
+import { Button, Card, Space } from "antd";
 import { useSession } from "../context/DemoSessionContext";
+import PageHeader from "../components/PageHeader";
 import RegionPicker from "../components/RegionPicker";
 import DataTable from "../components/DataTable";
 import EditDialog from "../components/EditDialog";
@@ -17,26 +18,28 @@ export default function ServersPage() {
   const writable = session.role === "regional_admin";
   return (
     <>
-      <Typography.Title>Серверы</Typography.Title>
-      <div className="page-source">
-        Источник: региональный узел{" "}
-        <RegionPicker value={region} onChange={setRegion} />
-      </div>
-      <DataTable
-        key={path}
-        path={path}
-        columns={[
-          { title: "ID", dataIndex: "id" },
-          { title: "Регион", dataIndex: "region_id" },
-          { title: "Название", dataIndex: "name" },
-          { title: "Хост", dataIndex: "host" },
-          { title: "Порт", dataIndex: "port" },
-          { title: "Статус", dataIndex: "status_id", render: serverStatus },
-          ...(writable
-            ? [
-                {
-                  title: "Действия",
-                  render: (_, row) => (
+      <PageHeader
+        title="Серверы"
+        subtitle="Источник: региональный узел"
+        extra={<RegionPicker value={region} onChange={setRegion} />}
+      />
+      <Card>
+        <DataTable
+          key={path}
+          path={path}
+          columns={[
+            { title: "ID", dataIndex: "id" },
+            { title: "Регион", dataIndex: "region_id" },
+            { title: "Название", dataIndex: "name" },
+            { title: "Хост", dataIndex: "host" },
+            { title: "Порт", dataIndex: "port" },
+            { title: "Статус", dataIndex: "status_id", render: serverStatus },
+            ...(writable
+              ? [
+                  {
+                    title: "Действия",
+                    fixed: "right",
+                    render: (_, row) => (
                     <Space>
                       <Button onClick={() => setEditing(row.id)}>
                         Изменить
@@ -83,7 +86,8 @@ export default function ServersPage() {
             </Button>
           )
         }
-      />
+        />
+      </Card>
       {editing !== undefined && (
         <EditDialog
           title="Сервер"

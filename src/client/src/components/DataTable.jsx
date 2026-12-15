@@ -13,6 +13,7 @@ export default function DataTable({
   sortFields = [],
   defaultSort = "id",
   defaultOrder = "asc",
+  horizontalScroll = true,
 }) {
   const [params, setParams] = useState({
     page: 1,
@@ -56,16 +57,17 @@ export default function DataTable({
         <Button onClick={() => query.refetch()} loading={query.isFetching}>
           Обновить
         </Button>
-        {actions}
+        {actions && <div className="table-tools-actions">{actions}</div>}
       </div>
       <RequestError error={query.error} retry={() => query.refetch()} />
       {!query.error && (
         <Table
+          size="middle"
           columns={columns}
           dataSource={query.data?.data || []}
           rowKey={rowKey}
           loading={query.isFetching}
-          scroll={{ x: "max-content" }}
+          scroll={horizontalScroll ? { x: "max-content" } : undefined}
           locale={{ emptyText: "Записей нет" }}
           pagination={{
             current: params.page,
