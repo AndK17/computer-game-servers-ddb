@@ -1,0 +1,32 @@
+# This fragment is merged with compose.db.yaml by docker-compose.yml.
+services:
+  app:
+    build:
+      context: .
+      dockerfile: src/server/Dockerfile
+      args:
+        VITE_APP_NAME: ${VITE_APP_NAME:?Set VITE_APP_NAME in src/client/.env}
+    image: game-platform-app:local
+    restart: unless-stopped
+    init: true
+    env_file:
+      - ./src/server/.env
+      - ./src/server/.env.docker
+    environment:
+      GAME_API_HOST: 0.0.0.0
+      GAME_API_PORT: "8000"
+      GAME_API_RELOAD: "false"
+      GAME_API_STATIC_DIR: /app/static
+    ports:
+      - "127.0.0.1:${APP_PORT:-8000}:8000"
+    depends_on:
+      postgres-central:
+        condition: service_started
+      postgres-eu:
+        condition: service_started
+      postgres-as:
+        condition: service_started
+      postgres-us:
+        condition: service_started
+    networks:
+      - database

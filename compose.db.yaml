@@ -1,4 +1,4 @@
-# Четыре узла PostgreSQL. Репликация настраивается отдельным скриптом.
+# Four PostgreSQL nodes; replication is configured by the existing setup scripts.
 x-postgres: &postgres
   build: ./postgres
   image: game-platform-postgres:17-cron

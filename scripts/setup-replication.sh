@@ -4,14 +4,14 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 # Читаем .env средствами Compose, не выполняя его как Bash-скрипт.
-REPL_PASSWORD=$(docker compose config --environment | sed -n 's/^REPL_PASSWORD=//p')
+REPL_PASSWORD=$(docker compose -f compose.db.yaml config --environment | sed -n 's/^REPL_PASSWORD=//p')
 : "${REPL_PASSWORD:?Set REPL_PASSWORD in .env}"
 export REPL_PASSWORD
 
 run_psql() {
   local node=$1
   shift
-  docker compose exec -T -e REPL_PASSWORD "postgres-$node" sh -c '
+  docker compose -f compose.db.yaml exec -T -e REPL_PASSWORD "postgres-$node" sh -c '
     exec psql -X -w -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" "$@"
   ' sh "$@"
 }

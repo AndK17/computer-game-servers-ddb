@@ -1,0 +1,16 @@
+**
+!src/
+!src/client/
+!src/client/**
+!src/server/
+!src/server/**
+**/node_modules/
+**/.venv/
+**/dist/
+**/__pycache__/
+**/.pytest_cache/
+**/*.pyc
+**/.env
+**/.env.*
+**/tests/
+**/.DS_Store

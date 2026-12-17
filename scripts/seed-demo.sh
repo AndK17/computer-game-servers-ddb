@@ -26,7 +26,7 @@ wait_for_replication() {
       ready=$(sql "$region" -Atc "$query")
       [[ "$ready" == t ]] || retry+=("$region")
     done
-    pending=("${retry[@]}")
+    pending=(${retry[@]+"${retry[@]}"})
     if (( ${#pending[@]} == 0 )); then
       return
     fi

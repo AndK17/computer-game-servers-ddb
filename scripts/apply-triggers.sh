@@ -7,7 +7,7 @@ for node in central eu as us; do
   [[ "$node" == central ]] && role=central
   echo "Installing triggers on postgres-$node"
   cat sql/common/004_moderation_locks.sql "sql/$role/008_moderation_triggers.sql" |
-    docker compose exec -T "postgres-$node" sh -c '
+    docker compose -f compose.db.yaml exec -T "postgres-$node" sh -c '
       exec psql -X -v ON_ERROR_STOP=1 --single-transaction -U "$POSTGRES_USER" -d "$POSTGRES_DB"
     '
 done
